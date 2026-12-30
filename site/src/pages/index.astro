@@ -1,0 +1,190 @@
+---
+import Base from "../layouts/Base.astro";
+---
+<Base title="Team Leaderboard">
+  <div id="summary" class="summary"></div>
+  <div id="we-chart" class="we-chart" hidden></div>
+  <div class="filters">
+    <label for="season">Season</label>
+    <select id="season"><option value="">All</option></select>
+    <label for="basis">Coordinate system</label>
+    <select id="basis"><option value="">All</option></select>
+  </div>
+  <div id="status" class="loading">Loading…</div>
+  <div class="table-scroll">
+    <table id="table" hidden>
+      <thead>
+        <tr>
+          <th class="rank">#</th>
+          <th data-key="team_name">Team</th>
+          <th data-key="game_year">Season</th>
+          <th data-key="location_basis">Basis</th>
+          <th class="num" data-key="called_pitches">Called pitches</th>
+          <th class="num" data-key="pitches_ball_called_strike">Ball→Strike</th>
+          <th class="num" data-key="pitches_strike_called_ball">Strike→Ball</th>
+          <th class="num" data-key="accuracy_rate">Accuracy</th>
+          <th class="num" data-key="we_impact_batting_total">WE Impact</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    import { accuracyCell, compareNullable, rateClass, renderWeChart, weCell } from "../lib/leaderboard";
+
+    type Row = {
+      game_year: number;
+      location_basis: string;
+      team_fielding_id: number;
+      team_name: string;
+      called_pitches: number;
+      correct_calls: number;
+      pitches_ball_called_strike: number;
+      pitches_strike_called_ball: number;
+      accuracy_rate: number;
+      we_graded_pitches: number;
+      we_impact_batting_total: number | null;
+    };
+
+    const MEDALS = ["🥇", "🥈", "🥉"];
+
+    let rows: Row[] = [];
+    let sortKey = "accuracy_rate";
+    let sortDir = -1;
+
+    function renderSummary(visible: Row[]) {
+      // Grouped by location_basis, never blended across it - a 2025
+      // front_plate accuracy rate and a 2026 mid_plate one aren't the
+      // same measurement (CLAUDE.md fact #2), so if both are in view
+      // (basis filter = All) each gets its own tile instead of one
+      // combined-but-misleading percentage.
+      const groups = new Map<string, { pitches: number; correct: number; teams: Set<number> }>();
+      for (const r of visible) {
+        const g = groups.get(r.location_basis) ?? { pitches: 0, correct: 0, teams: new Set() };
+        g.pitches += r.called_pitches;
+        g.correct += r.correct_calls;
+        g.teams.add(r.team_fielding_id);
+        groups.set(r.location_basis, g);
+      }
+
+      const el = document.getElementById("summary")!;
+      if (groups.size === 0) {
+        el.innerHTML = "";
+        return;
+      }
+      el.innerHTML = [...groups.entries()]
+        .map(([basis, g]) => {
+          const rate = g.correct / g.pitches;
+          return `
+          <div class="summary-tile">
+            <span class="basis-tag">${basis}</span>
+            <div class="big rate-${rateClass(rate)}">${(rate * 100).toFixed(1)}%</div>
+            <div class="sub">${g.pitches.toLocaleString()} called pitches · ${g.teams.size} team${g.teams.size === 1 ? "" : "s"}</div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    function render() {
+      const seasonFilter = (document.getElementById("season") as HTMLSelectElement).value;
+      const basisFilter = (document.getElementById("basis") as HTMLSelectElement).value;
+
+      let visible = rows.filter(
+        (r) =>
+          (!seasonFilter || String(r.game_year) === seasonFilter) &&
+          (!basisFilter || r.location_basis === basisFilter)
+      );
+      renderSummary(visible);
+
+      const weChartEl = document.getElementById("we-chart")!;
+      weChartEl.hidden = visible.length === 0;
+      renderWeChart(
+        weChartEl,
+        visible.map((r) => ({
+          id: r.team_fielding_id,
+          label: r.team_name,
+          value: r.we_impact_batting_total,
+          graded: r.we_graded_pitches,
+        }))
+      );
+
+      visible.sort((a, b) => {
+        const av = a[sortKey as keyof Row];
+        const bv = b[sortKey as keyof Row];
+        return compareNullable(av, bv, sortDir);
+      });
+
+      const weMaxAbs = Math.max(...visible.map((r) => Math.abs(r.we_impact_batting_total ?? 0)), 1e-9);
+
+      const tbody = document.querySelector("#table tbody")!;
+      tbody.innerHTML = visible
+        .map(
+          (r, i) => `
+        <tr>
+          <td class="rank">${i < 3 ? `<span class="medal">${MEDALS[i]}</span>` : i + 1}</td>
+          <td>
+            <div class="entity">
+              <img class="logo" src="https://www.mlbstatic.com/team-logos/${r.team_fielding_id}.svg" alt="" loading="lazy" />
+              ${r.team_name}
+            </div>
+          </td>
+          <td class="num">${r.game_year}</td>
+          <td><span class="basis-tag">${r.location_basis}</span></td>
+          <td class="num">${r.called_pitches}</td>
+          <td class="num">${r.pitches_ball_called_strike}</td>
+          <td class="num">${r.pitches_strike_called_ball}</td>
+          <td class="num">${accuracyCell(r.accuracy_rate)}</td>
+          <td class="num">${weCell(r.we_impact_batting_total, r.we_graded_pitches, weMaxAbs)}</td>
+        </tr>`
+        )
+        .join("");
+
+      document.getElementById("status")!.textContent = visible.length
+        ? ""
+        : "No games match this filter yet.";
+
+      document.querySelectorAll("th[data-key]").forEach((th) => {
+        th.classList.toggle("sorted", (th as HTMLElement).dataset.key === sortKey);
+      });
+    }
+
+    function populateFilters() {
+      const seasons = [...new Set(rows.map((r) => r.game_year))].sort();
+      const bases = [...new Set(rows.map((r) => r.location_basis))].sort();
+      const seasonSel = document.getElementById("season") as HTMLSelectElement;
+      const basisSel = document.getElementById("basis") as HTMLSelectElement;
+      for (const s of seasons) seasonSel.insertAdjacentHTML("beforeend", `<option value="${s}">${s}</option>`);
+      for (const b of bases) basisSel.insertAdjacentHTML("beforeend", `<option value="${b}">${b}</option>`);
+      seasonSel.addEventListener("change", render);
+      basisSel.addEventListener("change", render);
+    }
+
+    document.querySelectorAll("th[data-key]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = (th as HTMLElement).dataset.key!;
+        if (sortKey === key) sortDir *= -1;
+        else {
+          sortKey = key;
+          sortDir = -1;
+        }
+        render();
+      });
+    });
+
+    fetch("/data/agg_team_correctness.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+        return r.json();
+      })
+      .then((data: Row[]) => {
+        rows = data;
+        document.getElementById("table")!.hidden = false;
+        populateFilters();
+        render();
+      })
+      .catch((err) => {
+        document.getElementById("status")!.textContent = `Couldn't load data: ${err.message}`;
+      });
+  </script>
+</Base>

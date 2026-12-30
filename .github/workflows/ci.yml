@@ -1,0 +1,42 @@
+name: CI
+
+# Tests only, on GitHub-hosted runners: a throwaway VM on GitHub's side, so a
+# fork's pull request cannot reach anything of ours. Never add a job with
+# `runs-on: self-hosted` to this repository, and nothing deploys from it.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"        # burrow's version
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev,transform,orchestration,cards]"
+      - name: Shell scripts parse
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Shell scripts are executable
+        # A script committed 100644 failed silently from cron for two days
+        # (CLAUDE.md, 2026-09-19). Git records the bit; check it here.
+        run: |
+          bad=$(git ls-files -s scripts/*.sh | awk '$1 != "100755" {print $4}')
+          [ -z "$bad" ] || { echo "not executable in git: $bad"; exit 1; }
+      - name: pytest
+        run: pytest -q

@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: stg_game
+    description: >
+      One row per game_pk, deduped from a schedule source that can carry
+      more than one row per gamePk (verified live: a same-day
+      postponement-then-completion pair, one Postponed + one Final for
+      the same gamePk). Prefers Final when both exist.
+    columns:
+      - name: game_pk
+        description: >
+          The invariant that broke at full backfill scale: this must be
+          unique. A duplicate here fans out into every downstream join
+          on game_pk (verified: ~10,500 duplicate rows in stg_pitch
+          before this model existed).
+        tests:
+          - not_null
+          - unique
+
+      - name: status
+        description: StatsAPI detailedState of the winning (deduped) row.
+        tests:
+          - not_null
+
+      - name: home_team_won
+        description: >
+          StatsAPI's own isWinner flag - only meaningful once status is
+          Final. Consumers (dim_win_expectancy) filter on status
+          themselves rather than this model forcing null pre-Final.

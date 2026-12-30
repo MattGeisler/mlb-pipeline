@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: stg_review
+    description: >
+      One row per reviewed play event (StatsAPI feed/live reviewDetails),
+      keyed to the same (game_pk, at_bat_number, pitch_number) grain as
+      stg_pitch. Not exclusively ABS ball/strike challenges - also covers
+      checked-swing appeals (reviewType 'MJ' seen on plays with a final
+      call of 'Foul'), which never join against fct_called_pitch's
+      taken-pitch grain since Foul isn't a ball/strike call.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+
+      - name: at_bat_number
+        description: >
+          Derived from StatsAPI's 0-indexed atBatIndex + 1 to match
+          Savant's 1-indexed at_bat_number - verified empirically against
+          a real challenged pitch (game_pk 823079, atBatIndex 29 ==
+          at_bat_number 30).
+        tests:
+          - not_null
+
+      - name: pitch_number
+        tests:
+          - not_null
+
+      - name: is_overturned
+        tests:
+          - not_null
+
+    tests:
+      - unique:
+          column_name: "game_pk || '-' || at_bat_number || '-' || pitch_number"

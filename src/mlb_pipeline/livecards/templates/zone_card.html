@@ -1,0 +1,211 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+%(fonts)s
+*{margin:0;padding:0;box-sizing:border-box;}
+/* Exactly 1600x900 and nothing around it: Chromium is given the same
+   window, so what is drawn is what gets posted. The design's own page
+   background is dropped - there is no page here, only the card. */
+html,body{width:1600px;height:900px;overflow:hidden;background:#fffffe;}
+body{font-family:Archivo,system-ui,sans-serif;-webkit-font-smoothing:antialiased;}
+</style></head><body>
+<div style="width: 1600px; height: 900px; background: #fffffe; font-family: Archivo, sans-serif; color: #16212b; display: flex; flex-direction: column; overflow: hidden; background-image: linear-gradient(#dde5ea 1px, transparent 1px), linear-gradient(90deg, #dde5ea 1px, transparent 1px); background-size: 62px 62px;">
+
+  <div style="height: 64px; flex: 0 0 64px; background: #16212b; color: #fffffe; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; font-family: 'IBM Plex Mono', monospace; font-weight: 700; font-size: 22px; letter-spacing: .12em; text-transform: uppercase;">
+    <div style="display: flex; align-items: center; gap: 16px;">
+      <span style="width: 12px; height: 12px; border-radius: 50%; background: #c0442a; display: block;"></span>
+      <span>{{ gameState }}</span>
+      <span style="color: #77868f;">·</span>
+      <span style="color: #cfd9df;">{{ situation }}</span>
+    </div>
+    <div style="color: #cfd9df; text-transform: none; letter-spacing: .04em;">{{ brand }}</div>
+  </div>
+
+  <div style="flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 560px 36px 1fr; padding: 22px 40px 26px;">
+
+    <div style="display: flex; flex-direction: column; gap: 10px; min-width: 0;">
+      <div style="font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #3d4d5c;">His whiff % by zone · shaded vs league</div>
+      <div style="position: relative; width: 560px; height: 640px;">
+        <svg viewBox="0 0 580 662" style="width: 560px; height: 640px; display: block;">
+          <rect x="0" y="0" width="580" height="662" rx="10" fill="#f4f7f9"></rect>
+          <sc-for list="{{ cells }}" as="c">
+            <rect x="{{ c.x }}" y="{{ c.y }}" width="{{ c.w }}" height="{{ c.h }}" rx="2.5" fill="{{ c.fill }}"></rect>
+          </sc-for>
+          {{ batterShadow }}
+          <rect x="{{ box.x }}" y="{{ box.y }}" width="{{ box.w }}" height="{{ box.h }}" fill="none" stroke="#16212b" stroke-width="3.5"></rect>
+          <polygon points="{{ plate }}" fill="#ffffff" stroke="#77868f" stroke-width="3.5" stroke-linejoin="round"></polygon>
+          <sc-for list="{{ trails }}" as="t">
+            <path data-trail data-velo="{{ t.velo }}" d="{{ t.d }}" fill="none" stroke="#fffffe" stroke-width="16" stroke-linecap="round" opacity="0.92"></path>
+          </sc-for>
+          <sc-for list="{{ trails }}" as="t">
+            <path data-trail data-ball data-velo="{{ t.velo }}" data-spx="{{ t.spx }}" data-spy="{{ t.spy }}" data-rpm="{{ t.rpm }}" d="{{ t.d }}" fill="none" stroke="{{ t.color }}" stroke-width="8" stroke-linecap="round" opacity="0.88"></path>
+          </sc-for>
+          <sc-for list="{{ dots }}" as="d">
+            <circle cx="{{ d.x }}" cy="{{ d.y }}" r="7" fill="#2f7d32" stroke="#fffffe" stroke-width="2.5"></circle>
+          </sc-for>
+          <sc-for list="{{ trails }}" as="t">
+            <line data-tag x1="{{ t.ltx }}" y1="{{ t.lty }}" x2="{{ t.cbx }}" y2="{{ t.cby }}" stroke="{{ t.color }}" stroke-width="2.5" opacity="0.6"></line>
+          </sc-for>
+        </svg>
+        <sc-for list="{{ cells }}" as="c">
+          <div style="position: absolute; transform: translate(-50%, -50%); font-family: 'IBM Plex Mono', monospace; font-weight: 700; font-size: 29px; color: #3d4d5c; text-shadow: 0 0 6px #fffffe, 0 0 6px #fffffe, 0 0 3px #fffffe; font-variant-numeric: tabular-nums; left: {{ c.lx }}px; top: {{ c.ly }}px;">{{ c.val }}</div>
+        </sc-for>
+        <sc-for list="{{ trails }}" as="t">
+          <div data-tag style="position: absolute; transform: translate(-50%, -50%); font-family: Archivo, sans-serif; font-weight: 700; font-size: 16px; line-height: 1; white-space: nowrap; color: #ffffff; background: {{ t.color }}; border: 3px solid #fffffe; border-radius: 999px; padding: 4px 9px 5px; box-shadow: 0 1px 3px rgba(22, 33, 43, 0.25); left: {{ t.bx }}px; top: {{ t.by }}px;">{{ t.label }}</div>
+        </sc-for>
+        <div style="position: absolute; left: 18px; bottom: 22px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 20px; color: #55636d; letter-spacing: .06em; text-shadow: 0 0 6px #fffffe, 0 0 6px #fffffe, 0 0 3px #fffffe;">{{ zoneLeft }}</div>
+        <div style="position: absolute; right: 18px; bottom: 22px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 20px; color: #55636d; letter-spacing: .06em; text-shadow: 0 0 6px #fffffe, 0 0 6px #fffffe, 0 0 3px #fffffe;">{{ zoneRight }}</div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600; color: #3d4d5c; white-space: nowrap;">
+        <span>misses less than league</span>
+        <span style="flex: 1 1 auto; min-width: 40px; height: 14px; border-radius: 7px; background: linear-gradient(90deg, #c0442a, #fffffe 50%, #2f6fb3);"></span>
+        <span>more</span>
+        <span style="display: flex; align-items: center; gap: 8px; padding-left: 4px;">
+          <span style="width: 12px; height: 12px; border-radius: 50%; background: #2f7d32; display: block;"></span>hits it hard
+        </span>
+      </div>
+    </div>
+
+    <div></div>
+
+    <div style="display: flex; flex-direction: column; justify-content: space-between; min-width: 0;">
+
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 18px;">
+            <div style="flex: 0 0 auto; font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 700; letter-spacing: .08em; line-height: 1; padding: 8px 12px 7px; border-radius: 6px; background: {{ batterTeam.bg }}; color: {{ batterTeam.ink }};">{{ batterTeam.abbr }}</div>
+            <div data-fit style="font-size: 72px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;">{{ batterName }}</div>
+            <sc-for list="{{ batterStd }}" as="s">
+            <div style="flex: 0 0 auto; margin-left: auto; display: grid; grid-template-columns: auto auto; column-gap: 16px; row-gap: 2px; padding: 8px 14px 9px; border: 2px solid #c9d3da; border-radius: 10px; background: #f3f6f8; font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.1;">
+              <div style="grid-column: 1 / 3; font-size: 13px; font-weight: 700; letter-spacing: .14em; color: #6b7882;">2026 SEASON</div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v1 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l1 }}</span></div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v2 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l2 }}</span></div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v3 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l3 }}</span></div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v4 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l4 }}</span></div>
+            </div>
+            </sc-for>
+          </div>
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 25px; font-weight: 600; color: #3d4d5c; margin-top: 12px; white-space: nowrap; font-variant-numeric: tabular-nums;">{{ batterSeason }}</div>
+          <sc-for list="{{ batterTonight }}" as="line">
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 500; color: #55636d; margin-top: 5px;"><span style="letter-spacing: .12em;">TONIGHT </span>{{ line }}</div>
+          </sc-for>
+        </div>
+
+        <div style="height: 1px; background: #e4eaee;"></div>
+
+        <div>
+          <div style="display: flex; align-items: center; gap: 18px;">
+            <div style="flex: 0 0 auto; font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 700; letter-spacing: .08em; line-height: 1; padding: 8px 12px 7px; border-radius: 6px; background: {{ pitcherTeam.bg }}; color: {{ pitcherTeam.ink }};">{{ pitcherTeam.abbr }}</div>
+            <div data-fit style="font-size: 72px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;">{{ pitcherName }}</div>
+            <sc-for list="{{ pitcherStd }}" as="s">
+            <div style="flex: 0 0 auto; margin-left: auto; display: grid; grid-template-columns: auto auto; column-gap: 16px; row-gap: 2px; padding: 8px 14px 9px; border: 2px solid #c9d3da; border-radius: 10px; background: #f3f6f8; font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.1;">
+              <div style="grid-column: 1 / 3; font-size: 13px; font-weight: 700; letter-spacing: .14em; color: #6b7882;">2026 SEASON</div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v1 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l1 }}</span></div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v2 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l2 }}</span></div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v3 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l3 }}</span></div>
+              <div style="font-size: 22px; font-weight: 700; color: #16212b;">{{ s.v4 }}<span style="font-size: 14px; font-weight: 600; color: #6b7882; margin-left: 5px;">{{ s.l4 }}</span></div>
+            </div>
+            </sc-for>
+          </div>
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 25px; font-weight: 600; color: #3d4d5c; margin-top: 12px; white-space: nowrap; font-variant-numeric: tabular-nums;">{{ pitcherSeason }}</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-family: 'IBM Plex Mono', monospace; font-size: 23px; font-weight: 500; color: #55636d; white-space: nowrap; font-variant-numeric: tabular-nums;">
+            <sc-for list="{{ arsenal }}" as="a">
+            <span style="display: flex; align-items: center; gap: 9px;"><span style="font-family: Archivo, sans-serif; font-weight: 700; font-size: 19px; line-height: 1; padding: 5px 10px 6px; border-radius: 999px; background: {{ a.color }}; color: #ffffff;">{{ a.name }}</span><span><span style="font-weight: 700; color: #16212b;">{{ a.usage }}</span>{{ a.velo }}</span></span>
+            </sc-for>
+          </div>
+          <sc-for list="{{ pitcherTonight }}" as="line">
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 500; color: #55636d; margin-top: 5px;"><span style="letter-spacing: .12em;">TONIGHT </span>{{ line }}</div>
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: flex-end; gap: 30px; border-top: 2px solid #cfd9df; border-bottom: 2px solid #cfd9df; padding: 10px 0 12px;">
+        <div style="flex: 1 1 auto; min-width: 0;">
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 24px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #3d4d5c; white-space: nowrap;">{{ leadLabel }}</div>
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 140px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; color: {{ leadColor }}; font-variant-numeric: tabular-nums; margin-top: 4px;">{{ leadPct }}</div>
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 30px; font-weight: 700; white-space: nowrap; color: {{ leadColor }}; margin-top: 6px;">{{ leadDelta }}</div>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px; flex: 0 0 auto;">
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 5px;">
+          <div style="font-family: 'IBM Plex Mono', monospace; font-size: 16px; font-weight: 700; letter-spacing: .12em; color: #3d4d5c; white-space: nowrap;">{{ tripTitle }}</div>
+          <div style="display: flex; gap: 8px;">
+            <sc-for list="{{ trips }}" as="t">
+            <div style="width: 138px; padding: 5px 10px 6px; border-radius: 8px; border: 2px solid {{ t.border }}; background: {{ t.bg }}; font-family: 'IBM Plex Mono', monospace; white-space: nowrap; line-height: 1.1;">
+              <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                <span style="font-size: 15px; font-weight: 700; letter-spacing: .1em; color: {{ t.sub }};">{{ t.label }}</span>
+                <span style="font-size: 22px; font-weight: 700; color: {{ t.ink }};">{{ t.mark }}</span>
+              </div>
+              <div style="font-size: 20px; font-weight: 600; color: {{ t.ink }}; margin-top: 2px; font-variant-numeric: tabular-nums;">{{ t.k }}</div>
+            </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; gap: 30px; padding-bottom: 8px; flex: 0 0 auto;">
+          <sc-for list="{{ minorFigures }}" as="f">
+            <div style="text-align: right;">
+              <div style="font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #55636d; white-space: nowrap;">{{ f.label }}</div>
+              <div style="font-family: 'IBM Plex Mono', monospace; font-size: 54px; font-weight: 700; line-height: 1.0; color: #16212b; font-variant-numeric: tabular-nums;">{{ f.pct }}</div>
+              <div style="font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 500; color: #55636d;">{{ f.baseLabel }} {{ f.base }}</div>
+            </div>
+          </sc-for>
+        </div>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; gap: 4px; height: 76px;">
+          <sc-for list="{{ outcomes }}" as="o">
+            <div style="border-radius: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; font-family: 'IBM Plex Mono', monospace; font-weight: 700; font-size: 26px; letter-spacing: .04em; white-space: nowrap; flex: {{ o.pct }} 1 0; background: {{ o.color }}; color: #ffffff;">{{ o.inLabel }}</div>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 24px; font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600; color: #3d4d5c;">
+          <sc-for list="{{ smallOutcomes }}" as="o">
+            <span style="display: flex; align-items: center; gap: 8px; white-space: nowrap;">
+              <span style="width: 14px; height: 14px; border-radius: 3px; display: block; background: {{ o.color }};"></span>{{ o.legend }}
+            </span>
+          </sc-for>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+<script>
+// Names run from "Chad Dallas" to "Christian Encarnacion-Strand", and at
+// 72px the long end runs off the canvas. Shrink a name to its row rather
+// than clip it. Measured with a Range, not scrollWidth: nowrap text in a
+// flex row overflows without its box ever reporting it.
+//
+// Run twice. The faces are embedded @font-face data, and at the moment
+// this script first runs the name may still be set in the fallback face,
+// which is narrower - measured then, a name that will overflow looks as
+// if it fits. document.fonts.ready is the measurement that counts.
+function fitNames() {
+  document.querySelectorAll('[data-fit]').forEach(function (el) {
+    // The design's size is itself an inline style, so it is remembered
+    // before the first change and restored before each measurement -
+    // clearing it instead drops the name to the inherited body size.
+    if (!el.dataset.base) {
+      el.dataset.base = parseFloat(getComputedStyle(el).fontSize);
+    }
+    var base = parseFloat(el.dataset.base);
+    el.style.fontSize = base + 'px';
+    var row = el.parentElement;
+    // Everything else in the row - the club chip and, when there is one,
+    // the season tile - plus an 18px gap each, is not the name's to use.
+    var avail = row.clientWidth;
+    Array.prototype.forEach.call(row.children, function (c) {
+      if (c !== el) { avail -= c.offsetWidth + 18; }
+    });
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var width = range.getBoundingClientRect().width;
+    if (width > avail) {
+      el.style.fontSize = Math.max(40, base * avail / width) + 'px';
+    }
+  });
+}
+fitNames();
+if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitNames); }
+</script>
+</body></html>

@@ -1,0 +1,56 @@
+# project: mlb (separate from the host's other services)
+#
+# version 2.4, not 3.x: burrow runs docker-compose v1.29.2 (no `docker
+# compose` v2 plugin), which only honors mem_limit/cpus as top-level
+# per-service keys outside Swarm mode - the docs/architecture.md Appendix
+# A.1 example used the Swarm-only `deploy.resources.limits` block, which
+# docker-compose v1 silently ignores for a plain `docker-compose up`.
+version: "2.4"
+
+x-env: &env
+  MLB_LAKE_ROOT: /srv/mlb/lake
+  MLB_WAREHOUSE_PATH: /srv/mlb/warehouse.duckdb
+  MLB_DUCKDB_TMP: /srv/mlb/tmp
+  DAGSTER_HOME: /srv/mlb/dagster_home
+  # Set here, not in config.py: config.py's defaults (4GB/2) stay
+  # conservative for the bare-host .venv, which has no container cap at
+  # all and shares the box directly. Only the capped containers get the
+  # bigger numbers.
+  MLB_DUCKDB_MEMORY_LIMIT: 8GB
+  MLB_DUCKDB_THREADS: "4"
+
+# Raised from 6g/2.0 on 2026-09-12: the host's other services turned out
+# to need little, and the old caps were sized to protect them. DuckDB's memory need for this pipeline's JSON
+# work scales with *threads*, ~4GB per 2 threads on the 60-extract
+# stg_pitch rebuild - measured on burrow against the real bronze:
+# 4GB/2 OOM, 8GB/2 ok (149s), 8GB/4 OOM, 10GB/4 ok (116s), and 8 threads
+# would need ~20GB this box doesn't have. So 8GB/4 threads is the useful
+# corner, and mem_limit has to sit above the 8GB DuckDB limit to leave
+# room for Python, dbt and Dagster themselves.
+#
+# 10g of a 15GB box, and only the daemon ever approaches it - dagster-web
+# sits at ~230MB. cpus 4.0 of 8 cores, matching DuckDB's threads=4.
+x-limits: &limits
+  mem_limit: 10g
+  cpus: 4.0
+  # When the CPUs are busy, the host's other services (default 1024)
+  # go first. No effect while CPU time is free.
+  cpu_shares: 256
+
+services:
+  dagster-daemon:
+    build: .
+    <<: *limits
+    environment: *env
+    volumes: ["/srv/mlb:/srv/mlb"]
+    command: ["dagster-daemon", "run", "-w", "/app/workspace.yaml"]
+    restart: unless-stopped
+
+  dagster-web:
+    build: .
+    <<: *limits
+    environment: *env
+    volumes: ["/srv/mlb:/srv/mlb"]
+    ports: ["127.0.0.1:3000:3000"]
+    command: ["dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-w", "/app/workspace.yaml"]
+    restart: unless-stopped

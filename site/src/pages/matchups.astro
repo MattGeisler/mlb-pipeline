@@ -1,0 +1,389 @@
+---
+import Base from "../layouts/Base.astro";
+---
+<Base
+  title="Matchup Scorecard"
+  deck="Projected plate-appearance outcomes from a batter's swing profile against a pitcher's arsenal — built component by component, because the head-to-head data to look it up does not exist."
+>
+  <!--
+    Scoped CSS would not reach this page's content. Every row below is
+    built by the script at runtime, and Astro's scoped styles compile to
+    an attribute selector that is only stamped onto elements written in
+    the template - so a rule targeting a JS-created .mrow would silently
+    never match. Same trap CLAUDE.md records for the shared layout.
+  -->
+  <style is:global>
+    .mx-note {
+      background: var(--surface); border: 1px solid var(--rule);
+      border-left: 3px solid var(--warn);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      padding: 14px 16px; margin-bottom: 18px;
+    }
+    .mx-note h2 { font-size: 13px; margin: 0 0 6px; font-weight: 750; }
+    .mx-note p { margin: 0 0 6px; font-size: 13px; color: var(--ink-2); max-width: 76ch; }
+    .mx-note p:last-child { margin-bottom: 0; }
+    .mx-note b { font-weight: 700; color: var(--ink); }
+
+    .mx-legend {
+      display: flex; flex-wrap: wrap; gap: 6px 16px;
+      font-size: 11.5px; color: var(--muted); margin-bottom: 14px;
+    }
+    .mx-legend span { display: flex; align-items: center; gap: 6px; }
+    .mx-swatch { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+    .sw-k { background: #ae3327; }
+    .sw-bb { background: #1d4e8f; }
+    .sw-gb { background: #a6690c; }
+    .sw-air { background: #8b97a3; }
+    .sw-hit { background: #1c7a52; }
+    .sw-hr { background: #6d3f9e; }
+    .sw-hbp { background: #ccd3d9; }
+
+    /* The stacked distribution bar. This is the page's main object: a
+       projection is a distribution, not a number, and showing it as one
+       bar keeps the reader from reading a single class as a prediction. */
+    .mx-dist { display: flex; height: 16px; border-radius: 4px; overflow: hidden; min-width: 200px; }
+    .mx-dist span { display: block; height: 100%; }
+    .mx-dist span:hover { filter: brightness(1.15); }
+
+    .mx-name { display: flex; flex-direction: column; gap: 1px; }
+    .mx-name b { font-weight: 650; font-size: 14px; }
+    .mx-name small { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+
+    .mx-delta { font-family: var(--mono); font-size: 11px; font-weight: 700; margin-left: 6px; }
+    .mx-delta-up { color: var(--bad); }
+    .mx-delta-down { color: var(--accent); }
+    .mx-delta-flat { color: var(--muted); }
+
+    .mx-h2h { font-family: var(--mono); font-size: 12.5px; }
+    .mx-h2h-thin { color: var(--muted); }
+
+    .mx-tto { background: var(--surface-2); }
+    /* The layout's `th, td { white-space: nowrap }` is right for every
+       other cell on the site and wrong for this one: the expanded row
+       holds a sentence, and left nowrap it refused to break, stretching
+       the whole table to 1900px and forcing horizontal scrolling on a
+       1280px viewport. */
+    .mx-tto td { padding: 0 14px 12px; border-bottom: 1px solid var(--rule); white-space: normal; }
+    .mx-tto-grid { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
+    .mx-tto-cell {
+      flex: 1; min-width: 190px; background: var(--surface);
+      border: 1px solid var(--rule); border-radius: var(--radius-sm); padding: 9px 11px;
+    }
+    .mx-tto-cell h4 { margin: 0 0 6px; font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .mx-tto-cell .mx-dist { min-width: 0; height: 12px; margin-bottom: 6px; }
+    .mx-tto-nums { display: flex; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); flex-wrap: wrap; }
+
+    .mx-expand {
+      background: none; border: 0; cursor: pointer; color: var(--muted);
+      font-family: var(--mono); font-size: 14px; padding: 0 4px; line-height: 1;
+    }
+    .mx-expand:hover { color: var(--accent); }
+
+    .mx-thin-badge {
+      font-size: 10px; font-family: var(--mono); color: var(--warn);
+      background: var(--warn-soft); border-radius: 4px; padding: 2px 6px; white-space: nowrap;
+    }
+  </style>
+
+  <!--
+    Keep every inline tag on the same line as the text preceding it. Astro
+    trims the whitespace before an element that begins a line, so a <b> on
+    its own line silently glues itself to the previous word ("That is
+    acalibration check"). An HTML comment between two text lines does the
+    same thing, which is why this one sits outside the prose.
+  -->
+  <div class="mx-note">
+    <h2>These projections have not been scored yet</h2>
+    <p>
+      The model is built and internally consistent — its probabilities sum to one, and
+      weighted by the plate appearances that actually happened it reproduces the observed
+      league outcome mix to within half a percentage point on every class. That is a <b>calibration</b> check,
+      not a validation: it shows the model is not broken, not that it knows anything the
+      naive alternatives do not.
+    </p>
+    <p>
+      The bar that matters is <b>B2</b>, shown beside each strikeout projection: a Log5 blend
+      of the batter's and the pitcher's season rates, ignoring any interaction between them.
+      Until the model is scored against B2 out-of-sample with proper scoring rules, a
+      difference from B2 is a claim, not evidence. That work — the pre-registered prediction
+      log and the scoring loop — is phase 3 and is not built.
+    </p>
+    <p>
+      One known bias to read these deltas against: the model is currently about <b>2.3x under-dispersed</b>.
+      It ranks players well — its projected strikeout rate
+      correlates 0.86 with what batters actually did and 0.88 for pitchers — but its spread
+      is too narrow, because the shrinkage strengths are unfitted placeholders. So a
+      projection sitting below B2 for an extreme player is mostly that compression, not a
+      disagreement about the matchup. Fitting those constants is part of the same phase-3
+      work, and has to be done out-of-sample rather than tuned against this season.
+    </p>
+  </div>
+
+  <div class="filters">
+    <label for="side">View</label>
+    <select id="side">
+      <option value="batting">Our batters vs opposing starters</option>
+      <option value="pitching">Our pitchers vs opposing batters</option>
+    </select>
+    <label for="opponent">Opponent</label>
+    <select id="opponent"></select>
+    <label for="sort">Sort by</label>
+    <select id="sort">
+      <option value="p_strikeout">Strikeout %</option>
+      <option value="p_hit">Hit %</option>
+      <option value="p_home_run">Home run %</option>
+      <option value="p_walk">Walk %</option>
+      <option value="head_to_head_pa">Times faced</option>
+    </select>
+  </div>
+
+  <div class="mx-legend">
+    <span><i class="mx-swatch sw-k"></i>Strikeout</span>
+    <span><i class="mx-swatch sw-bb"></i>Walk</span>
+    <span><i class="mx-swatch sw-gb"></i>Ground out</span>
+    <span><i class="mx-swatch sw-air"></i>Air out</span>
+    <span><i class="mx-swatch sw-hit"></i>Hit</span>
+    <span><i class="mx-swatch sw-hr"></i>Home run</span>
+    <span><i class="mx-swatch sw-hbp"></i>Hit by pitch</span>
+  </div>
+
+  <div id="status" class="loading">Loading…</div>
+  <div class="table-scroll">
+    <table id="table" hidden>
+      <thead>
+        <tr>
+          <th style="width:1%"></th>
+          <th data-key="name">Batter</th>
+          <th class="num" data-key="head_to_head_pa">Faced</th>
+          <th>Projected plate-appearance outcome</th>
+          <th class="num" data-key="p_strikeout">K% <span style="font-weight:600;text-transform:none">vs B2</span></th>
+          <th class="num" data-key="p_hit">Hit%</th>
+          <th class="num" data-key="p_home_run">HR%</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    type Tto = {
+      times_through_order: number;
+      p_strikeout: number; p_walk: number; p_ground_out: number; p_air_out: number;
+      p_hit: number; p_home_run: number; p_hit_by_pitch: number;
+    };
+
+    type Card = {
+      side: "batting" | "pitching";
+      batter: number; batter_name: string; stand: string;
+      pitcher: number; pitcher_name: string; p_throws: string;
+      batter_team_name: string | null; pitcher_team_name: string | null;
+      head_to_head_pa: number; last_faced_date: string | null;
+      batter_pitches: number; pitcher_pitches: number;
+      p_strikeout: number; p_walk: number; p_ground_out: number; p_air_out: number;
+      p_hit: number; p_home_run: number; p_hit_by_pitch: number;
+      by_times_through: Tto[];
+      b1_strikeout: number; b2_strikeout: number;
+      b1_hit: number; b2_hit: number;
+      has_sufficient_evidence: boolean;
+    };
+
+    // Outcome classes in the order they stack. Fixed order matters more
+    // than it looks: the eye compares bar segments by position across
+    // rows, so these must never be sorted by size per row.
+    const CLASSES = [
+      { key: "p_strikeout", cls: "sw-k", label: "Strikeout" },
+      { key: "p_walk", cls: "sw-bb", label: "Walk" },
+      { key: "p_ground_out", cls: "sw-gb", label: "Ground out" },
+      { key: "p_air_out", cls: "sw-air", label: "Air out" },
+      { key: "p_hit", cls: "sw-hit", label: "Hit" },
+      { key: "p_home_run", cls: "sw-hr", label: "Home run" },
+      { key: "p_hit_by_pitch", cls: "sw-hbp", label: "Hit by pitch" },
+    ] as const;
+
+    const COLORS: Record<string, string> = {
+      "sw-k": "#ae3327", "sw-bb": "#1d4e8f", "sw-gb": "#a6690c",
+      "sw-air": "#8b97a3", "sw-hit": "#1c7a52", "sw-hr": "#6d3f9e", "sw-hbp": "#ccd3d9",
+    };
+
+    let cards: Card[] = [];
+    let side: "batting" | "pitching" = "batting";
+    let opponentId = "";
+    let sortKey = "p_strikeout";
+    const expanded = new Set<string>();
+
+    const statusEl = document.getElementById("status") as HTMLDivElement;
+    const tableEl = document.getElementById("table") as HTMLTableElement;
+    const tbodyEl = tableEl.querySelector("tbody") as HTMLTableSectionElement;
+    const sideEl = document.getElementById("side") as HTMLSelectElement;
+    const opponentEl = document.getElementById("opponent") as HTMLSelectElement;
+    const sortEl = document.getElementById("sort") as HTMLSelectElement;
+
+    const pct = (v: number) => (v * 100).toFixed(1);
+
+    // On the batting view the subject is our batter and the opponent is
+    // the pitcher; on the pitching view it is the other way round. Every
+    // label on the page flips with it, so resolve it in one place.
+    const subjectOf = (c: Card) => (side === "batting" ? c.batter_name : c.pitcher_name);
+    // "RHB" for a batter, "RHP" for a pitcher - the suffix flips with the
+    // view along with everything else, or the pitching view labels its own
+    // starters as batters.
+    const subjectHand = (c: Card) =>
+      side === "batting" ? `${c.stand}HB` : `${c.p_throws}HP`;
+    const opponentIdOf = (c: Card) => (side === "batting" ? c.pitcher : c.batter);
+    const opponentNameOf = (c: Card) => (side === "batting" ? c.pitcher_name : c.batter_name);
+    const opponentTeamOf = (c: Card) =>
+      side === "batting" ? c.pitcher_team_name : c.batter_team_name;
+
+    function distBar(row: Record<string, number>, title: string): string {
+      const segs = CLASSES.map((c) => {
+        const v = row[c.key] ?? 0;
+        return `<span class="${c.cls}" style="width:${(v * 100).toFixed(2)}%;background:${COLORS[c.cls]}" title="${c.label}: ${pct(v)}%"></span>`;
+      }).join("");
+      return `<div class="mx-dist" title="${title}">${segs}</div>`;
+    }
+
+    // The model's strikeout projection against B2 - the marginal blend
+    // that ignores any interaction. This delta IS the model's claim, so
+    // it is shown next to the number rather than buried.
+    function deltaChip(model: number, baseline: number): string {
+      if (baseline === null || baseline === undefined) return "";
+      const d = (model - baseline) * 100;
+      const cls = Math.abs(d) < 0.5 ? "mx-delta-flat" : d > 0 ? "mx-delta-up" : "mx-delta-down";
+      const sign = d > 0 ? "+" : d < 0 ? "−" : "±";
+      return `<span class="mx-delta ${cls}" title="Model minus B2 (batter and pitcher season rates blended, no interaction)">${sign}${Math.abs(d).toFixed(1)}</span>`;
+    }
+
+    function render() {
+      const rows = cards
+        .filter((c) => c.side === side)
+        .filter((c) => !opponentId || String(opponentIdOf(c)) === opponentId);
+
+      if (rows.length === 0) {
+        tableEl.hidden = true;
+        statusEl.hidden = false;
+        statusEl.textContent = "No matchups for this selection.";
+        return;
+      }
+
+      rows.sort((a, b) => {
+        const av = (a as unknown as Record<string, number>)[sortKey];
+        const bv = (b as unknown as Record<string, number>)[sortKey];
+        return bv - av;
+      });
+
+      tbodyEl.innerHTML = rows
+        .map((c) => {
+          const id = `${c.batter}-${c.pitcher}`;
+          const isOpen = expanded.has(id);
+          // Head-to-head count is shown because it is the finding that
+          // makes this model necessary - not because it is evidence. A
+          // reader who sees "3" next to a projection understands at once
+          // that the projection was not read off those 3 appearances.
+          const thin = c.head_to_head_pa < 5;
+          const h2h = `<span class="mx-h2h ${thin ? "mx-h2h-thin" : ""}" title="Plate appearances this pair has actually had in 2026. The projection is not built from these.">${c.head_to_head_pa}</span>`;
+
+          const title = CLASSES.map((k) => `${k.label} ${pct((c as unknown as Record<string, number>)[k.key])}%`).join("  ·  ");
+
+          const main = `
+            <tr data-id="${id}">
+              <td><button class="mx-expand" data-toggle="${id}" aria-label="Show each time through the order">${isOpen ? "−" : "+"}</button></td>
+              <td>
+                <div class="mx-name">
+                  <b>${subjectOf(c)}</b>
+                  <small>${subjectHand(c)} · vs ${opponentNameOf(c)}</small>
+                </div>
+              </td>
+              <td class="num">${h2h}</td>
+              <td>${distBar(c as unknown as Record<string, number>, title)}</td>
+              <td class="num">${pct(c.p_strikeout)}${deltaChip(c.p_strikeout, c.b2_strikeout)}</td>
+              <td class="num">${pct(c.p_hit)}</td>
+              <td class="num">${pct(c.p_home_run)}</td>
+            </tr>`;
+
+          if (!isOpen) return main;
+
+          const cells = (c.by_times_through ?? [])
+            .map((t) => `
+              <div class="mx-tto-cell">
+                <h4>${t.times_through_order === 1 ? "1st" : t.times_through_order === 2 ? "2nd" : "3rd"} time through</h4>
+                ${distBar(t as unknown as Record<string, number>, "")}
+                <div class="mx-tto-nums">
+                  <span>K ${pct(t.p_strikeout)}%</span>
+                  <span>BB ${pct(t.p_walk)}%</span>
+                  <span>Hit ${pct(t.p_hit)}%</span>
+                  <span>HR ${pct(t.p_home_run)}%</span>
+                </div>
+              </div>`)
+            .join("");
+
+          return `${main}
+            <tr class="mx-tto">
+              <td colspan="7">
+                <div class="mx-tto-grid">${cells}</div>
+                <div class="mx-tto-nums" style="padding-top:10px;color:var(--muted)">
+                  Strikeout rate falls the more often a batter sees the same starter — a
+                  league-wide effect worth 4.7 points, larger than the matchup signal itself.
+                  The headline row above weights these three by how starter-faced plate
+                  appearances actually distribute (roughly 41 / 38 / 21).
+                </div>
+              </td>
+            </tr>`;
+        })
+        .join("");
+
+      statusEl.hidden = true;
+      tableEl.hidden = false;
+    }
+
+    function populateOpponents() {
+      const seen = new Map<string, string>();
+      cards
+        .filter((c) => c.side === side)
+        .forEach((c) => {
+          const team = opponentTeamOf(c);
+          seen.set(String(opponentIdOf(c)), `${opponentNameOf(c)}${team ? ` — ${team}` : ""}`);
+        });
+      const sorted = [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+      opponentEl.innerHTML =
+        `<option value="">All (${sorted.length})</option>` +
+        sorted.map(([id, label]) => `<option value="${id}">${label}</option>`).join("");
+      opponentId = "";
+    }
+
+    sideEl.addEventListener("change", () => {
+      side = sideEl.value as "batting" | "pitching";
+      // The first column changes subject with the view.
+      const head = tableEl.querySelector("thead th:nth-child(2)") as HTMLElement;
+      head.textContent = side === "batting" ? "Batter" : "Pitcher";
+      expanded.clear();
+      populateOpponents();
+      render();
+    });
+    opponentEl.addEventListener("change", () => { opponentId = opponentEl.value; render(); });
+    sortEl.addEventListener("change", () => { sortKey = sortEl.value; render(); });
+
+    tbodyEl.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest("[data-toggle]") as HTMLElement | null;
+      if (!btn) return;
+      const id = btn.dataset.toggle as string;
+      if (expanded.has(id)) expanded.delete(id);
+      else expanded.add(id);
+      render();
+    });
+
+    fetch("/data/agg_matchup_card.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
+      .then((data: Card[]) => {
+        cards = data;
+        populateOpponents();
+        render();
+      })
+      .catch(() => {
+        statusEl.textContent =
+          "Couldn't load data — run the export step in site/README.md first.";
+      });
+  </script>
+</Base>

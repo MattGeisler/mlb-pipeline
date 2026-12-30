@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Matchup Scorecard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<style>
+:root{
+  --ground:#F6F7F8;
+  --surface:#FFFFFF;
+  --sunken:#EFF1F3;
+  --ink:#16191D;
+  --ink-2:#3D454E;
+  --muted:#6B747E;
+  --rule:#DFE3E7;
+  --rule-strong:#C6CCD3;
+  --accent:#2C5578;
+  --accent-soft:#E9EEF3;
+  --good:#2E6B52;
+  --good-soft:#E7F0EB;
+  --warn:#8A5B12;
+  --warn-soft:#F5EFE4;
+  --bad:#8C3A3A;
+  --bad-soft:#F5E9E9;
+
+  --sans:'IBM Plex Sans',system-ui,-apple-system,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#101317; --surface:#171B20; --sunken:#13161A;
+    --ink:#E6EAEE; --ink-2:#B4BCC5; --muted:#838C96;
+    --rule:#262C33; --rule-strong:#39414A;
+    --accent:#83B2D2; --accent-soft:#15212B;
+    --good:#63A588; --good-soft:#14211B;
+    --warn:#C79A4E; --warn-soft:#231C10;
+    --bad:#C97F7F; --bad-soft:#241616;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#101317; --surface:#171B20; --sunken:#13161A;
+  --ink:#E6EAEE; --ink-2:#B4BCC5; --muted:#838C96;
+  --rule:#262C33; --rule-strong:#39414A;
+  --accent:#83B2D2; --accent-soft:#15212B;
+  --good:#63A588; --good-soft:#14211B;
+  --warn:#C79A4E; --warn-soft:#231C10;
+  --bad:#C97F7F; --bad-soft:#241616;
+}
+
+*{box-sizing:border-box}
+body{
+  background:var(--ground); color:var(--ink);
+  font-family:var(--sans); font-size:15.5px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.wrap{max-width:1160px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:1fr;gap:0}
+@media(min-width:1060px){.wrap{grid-template-columns:206px minmax(0,1fr);gap:52px}}
+
+.masthead{grid-column:1/-1;padding:52px 0 22px;border-bottom:2px solid var(--ink)}
+.kicker{
+  font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.13em;
+  text-transform:uppercase;color:var(--muted);
+}
+h1{
+  font-family:var(--sans);font-weight:600;font-size:clamp(28px,3.6vw,38px);
+  line-height:1.12;letter-spacing:-.02em;margin:10px 0 0;text-wrap:balance;
+}
+.deck{font-size:16.5px;color:var(--ink-2);max-width:64ch;margin:10px 0 0}
+.docmeta{
+  display:flex;gap:26px;flex-wrap:wrap;margin-top:20px;
+  font-family:var(--mono);font-size:11px;color:var(--muted);
+}
+.docmeta b{display:block;font-weight:500;color:var(--ink-2);font-size:12px;margin-top:2px}
+
+nav{display:none}
+@media(min-width:1060px){
+  nav{display:block;grid-column:1;align-self:start;position:sticky;top:22px;padding-top:40px}
+  nav ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+  nav a{
+    display:grid;grid-template-columns:22px 1fr;gap:4px;
+    font-family:var(--mono);font-size:11.5px;color:var(--muted);text-decoration:none;
+    padding:5px 0 5px 11px;border-left:2px solid var(--rule);
+  }
+  nav a:hover{color:var(--accent);border-left-color:var(--accent)}
+  nav a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+}
+
+main{grid-column:1/-1;min-width:0;padding-bottom:80px}
+@media(min-width:1060px){main{grid-column:2}}
+
+section{padding-top:40px}
+h2{
+  font-family:var(--sans);font-weight:600;font-size:20px;letter-spacing:-.012em;
+  margin:0 0 4px;padding-bottom:8px;border-bottom:1px solid var(--rule-strong);
+  display:grid;grid-template-columns:30px 1fr;align-items:baseline;
+}
+h2 .n{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--accent)}
+h3{
+  font-family:var(--sans);font-weight:600;font-size:15px;margin:26px 0 4px;
+  color:var(--ink);
+}
+h3 .n{font-family:var(--mono);font-size:12px;color:var(--muted);margin-right:7px}
+p{margin:11px 0;max-width:70ch;color:var(--ink-2)}
+p.lead{color:var(--ink);font-size:16.5px}
+main a{color:var(--accent);text-underline-offset:2px}
+strong{font-weight:600;color:var(--ink)}
+code{
+  font-family:var(--mono);font-size:.86em;background:var(--sunken);
+  border:1px solid var(--rule);border-radius:2px;padding:1px 4px;
+  color:var(--ink-2);white-space:nowrap;
+}
+ul,ol{max-width:70ch;color:var(--ink-2);padding-left:20px}
+li{margin:6px 0}
+
+.summary{margin:22px 0 0;border:1px solid var(--rule-strong);background:var(--surface)}
+.summary .row{display:grid;grid-template-columns:1fr;border-bottom:1px solid var(--rule)}
+@media(min-width:660px){.summary .row{grid-template-columns:132px 1fr}}
+.summary .row:last-child{border-bottom:none}
+.summary dt{
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);padding:13px 18px 4px;
+}
+@media(min-width:660px){.summary dt{padding:13px 0 13px 18px}}
+.summary dd{margin:0;padding:0 18px 13px;color:var(--ink-2);font-size:15px}
+@media(min-width:660px){.summary dd{padding:13px 18px 13px 0}}
+.summary dd b{color:var(--ink);font-weight:600}
+
+figure{margin:24px 0 0;padding:0}
+.figframe{background:var(--surface);border:1px solid var(--rule);padding:20px 16px;overflow-x:auto}
+figure svg{display:block;width:100%;min-width:680px;height:auto;color:var(--ink-2)}
+figcaption{
+  font-family:var(--mono);font-size:11px;line-height:1.6;color:var(--muted);
+  margin-top:9px;max-width:74ch;
+}
+
+.tablewrap{overflow-x:auto;margin:18px 0 0;border:1px solid var(--rule);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+th{
+  font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);text-align:left;
+  padding:10px 15px;border-bottom:1px solid var(--rule-strong);white-space:nowrap;
+}
+td{padding:10px 15px;border-bottom:1px solid var(--rule);vertical-align:top;color:var(--ink-2);line-height:1.5}
+tbody tr:last-child td{border-bottom:none}
+td:first-child{color:var(--ink);font-weight:500}
+.num-col{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12.5px}
+tr.sel td{background:var(--accent-soft)}
+tr.sel td:first-child{color:var(--accent);font-weight:600}
+tr.bad td{background:var(--bad-soft)}
+.tcap{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:7px}
+
+pre{
+  margin:14px 0 0;padding:15px 17px;background:var(--surface);border:1px solid var(--rule);
+  overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.72;
+  color:var(--ink-2);tab-size:2;
+}
+pre b{color:var(--accent);font-weight:500}
+pre i{color:var(--muted);font-style:normal}
+
+.phases{list-style:none;margin:18px 0 0;padding:0;border:1px solid var(--rule);background:var(--surface)}
+.phases li{
+  display:grid;grid-template-columns:34px 1fr;gap:14px;
+  padding:13px 16px;border-bottom:1px solid var(--rule);align-items:baseline;
+}
+.phases li:last-child{border-bottom:none}
+.phases .n{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--accent)}
+.phases h4{font-family:var(--sans);font-weight:600;font-size:14.5px;margin:0 0 2px;color:var(--ink)}
+.phases p{margin:0;font-size:14px;max-width:64ch}
+.phases .gate{
+  font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:5px;display:block;
+  padding-left:11px;border-left:2px solid var(--rule-strong);
+}
+
+.callout{
+  margin:22px 0 0;padding:15px 18px;background:var(--surface);
+  border:1px solid var(--rule-strong);border-left:3px solid var(--accent);
+}
+.callout p{margin:0;max-width:68ch}
+.callout p+p{margin-top:9px}
+.callout.warn{border-left-color:var(--warn)}
+.callout .lbl{
+  font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted);display:block;margin-bottom:6px;
+}
+
+.tag{
+  display:inline-block;font-family:var(--mono);font-size:9.5px;font-weight:500;
+  letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;
+  border:1px solid currentColor;border-radius:2px;vertical-align:2px;margin-left:7px;
+}
+.tag.ok{background:var(--good-soft);color:var(--good)}
+.tag.hold{background:var(--warn-soft);color:var(--warn)}
+.tag.no{background:var(--bad-soft);color:var(--bad)}
+
+footer{
+  grid-column:1/-1;border-top:1px solid var(--rule);padding:18px 0 52px;
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+}
+</style>
+<style>
+:root{color-scheme:light dark}
+html,body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="kicker">Product design — scorecard II</div>
+    <h1>The Matchup Scorecard</h1>
+    <p class="deck">Projecting plate-appearance outcomes from a batter's swing-decision
+    profile against a pitcher's arsenal — published before first pitch, and graded
+    afterwards.</p>
+    <div class="docmeta">
+      <span>Date<b>2026-09-13</b></span>
+      <span>Scope<b>Baltimore Orioles (110)</b></span>
+      <span>Status<b>Plan — §5.3 / §5.6 measured</b></span>
+      <span>Evidence<b>Measured on burrow</b></span>
+    </div>
+  </header>
+
+  <nav aria-label="Contents">
+    <ol>
+      <li><a href="#s1"><span>1</span>Summary</a></li>
+      <li><a href="#s2"><span>2</span>What the data supports</a></li>
+      <li><a href="#s3"><span>3</span>Model design</a></li>
+      <li><a href="#s4"><span>4</span>The feedback loop</a></li>
+      <li><a href="#s5"><span>5</span>Inherited constraints</a></li>
+      <li><a href="#s5" style="padding-left:24px">&nbsp;&nbsp;5.3 stg_pitch fix</a></li>
+      <li><a href="#s5" style="padding-left:24px">&nbsp;&nbsp;5.4 Hardware</a></li>
+      <li><a href="#s5" style="padding-left:24px">&nbsp;&nbsp;5.6 Compute fit</a></li>
+      <li><a href="#s6"><span>6</span>Delivery plan</a></li>
+      <li><a href="#s7"><span>7</span>Open questions</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+  <!-- ─────────────── 1 ─────────────── -->
+  <section id="s1">
+    <h2><span class="n">1</span>Summary</h2>
+
+    <p class="lead">For a given batter facing a given pitcher: how does that batter's swing
+    decision profile match that pitcher's arsenal, and what does that imply for the six
+    outcomes that end a plate appearance — groundout, flyout, hit, home run, strikeout,
+    walk?</p>
+
+    <p><strong>The finding that shapes everything:</strong> you cannot answer this by
+    looking up the matchup. Measured against the live warehouse — across 5,595 distinct
+    Orioles-batter/pitcher pairs in 2025+2026, the <strong>median head-to-head sample is 2
+    plate appearances</strong>. 99.6% of pairs have fewer than 10. The largest sample that
+    exists anywhere in two seasons is 19. Not one pair reaches 25. There is no head-to-head
+    table to build.</p>
+
+    <p><strong>So synthesise the matchup instead of retrieving it.</strong> Estimate the
+    batter and the pitcher separately — where sample sizes <em>are</em> adequate — then
+    convolve the two distributions pitch by pitch and walk the count forward as a Markov
+    chain until the plate appearance terminates. The interaction between a swing-decision
+    surface and an arsenal distribution <em>is</em> the matchup; it never needs to have been
+    observed.</p>
+
+    <div class="callout">
+      <span class="lbl">Why this is a different product, not a second umpire scorecard</span>
+      <p>Published umpire scorecards grade the past against a mechanical ground truth: the
+      ball was or was not in the zone, and one pitch settles it. This grades the
+      <em>future</em> against a probabilistic one, where a single outcome never confirms or
+      refutes a single prediction.</p>
+      <p>That forces the interesting part of the product — the model has to keep score of
+      itself, publicly, with predictions locked before first pitch and scored by proper
+      scoring rules against explicit baselines. <strong>The feedback loop is not an add-on.
+      It is the story.</strong></p>
+    </div>
+
+    <dl class="summary">
+      <div class="row"><dt>Decision</dt><dd>Build a component-wise generative model — arsenal
+        &times; swing decision &times; contact quality &times; batted-ball outcome — composed
+        through a <b>count-state Markov chain</b> into PA outcome probabilities.</dd></div>
+      <div class="row"><dt>Rationale</dt><dd>Head-to-head data does not exist at usable sample
+        sizes. Component-level data does, by <b>two to three orders of magnitude</b>.</dd></div>
+      <div class="row"><dt>Key property</dt><dd>Every published projection is written to an
+        <b>immutable log before first pitch</b> and scored afterwards against league,
+        batter-season, and marginal-blend baselines.</dd></div>
+      <div class="row"><dt>Principal risk</dt><dd>Single-PA outcomes are dominated by
+        irreducible variance. The matchup signal is real but <b>small</b> — judge on
+        calibration and log-loss improvement over baseline, not on whether individual calls
+        look right.</dd></div>
+    </dl>
+  </section>
+
+  <!-- ─────────────── 2 ─────────────── -->
+  <section id="s2">
+    <h2><span class="n">2</span>What the data supports</h2>
+
+    <p>Every number below was measured against <code>/srv/mlb/warehouse.duckdb</code> on
+    burrow on 2026-09-13, and against the live Savant and StatsAPI endpoints. None of it is
+    estimated.</p>
+
+    <h3><span class="n">2.1</span>Scale available</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Grain</th><th class="num-col">Rows (2025+2026)</th><th>Comment</th></tr></thead>
+        <tbody>
+          <tr><td>Pitches (<code>di.stg_pitch</code>)</td><td class="num-col">1,378,950</td><td>Training corpus for all league-level components</td></tr>
+          <tr><td>Plate appearances</td><td class="num-col">355,086</td><td>Derived — does not yet exist as a model</td></tr>
+          <tr><td>Balls in play</td><td class="num-col">241,624</td><td>99.5% carry <code>launch_speed</code> / <code>launch_angle</code></td></tr>
+          <tr><td>Orioles pitches, batting</td><td class="num-col">45,948</td><td>22,298 in 2026 — 28 batters</td></tr>
+          <tr><td>Orioles pitches, pitching</td><td class="num-col">45,526</td><td>21,680 in 2026 — 31 pitchers</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">The model trains league-wide and is <em>applied</em> to the Orioles. Only
+    the player-specific effects are Orioles-scoped. This is the only way the sample sizes
+    work.</p>
+
+    <h3><span class="n">2.2</span>Head-to-head is empty — the load-bearing finding</h3>
+
+    <figure>
+      <div class="figframe">
+        <svg viewBox="0 0 700 236" role="img" aria-label="Bar chart contrasting head-to-head sample sizes with component-level sample sizes">
+          <g font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor">
+
+            <text x="0" y="12" font-size="10" fill="var(--muted)" letter-spacing="1">HEAD-TO-HEAD CELLS &nbsp;(what a lookup table would use)</text>
+            <g transform="translate(0,22)">
+              <text x="0" y="13" fill="var(--muted)">median pair</text>
+              <rect x="120" y="4" width="1.4" height="12" fill="var(--bad)"/>
+              <text x="130" y="14" fill="var(--bad)">2 PA</text>
+              <text x="0" y="33" fill="var(--muted)">best pair ever</text>
+              <rect x="120" y="24" width="13" height="12" fill="var(--bad)"/>
+              <text x="141" y="34" fill="var(--bad)">19 PA</text>
+            </g>
+
+            <line x1="0" y1="74" x2="700" y2="74" stroke="var(--rule-strong)" stroke-width="1"/>
+
+            <text x="0" y="94" font-size="10" fill="var(--muted)" letter-spacing="1">COMPONENT CELLS &nbsp;(what this design uses) — P. Alonso 2026, swing rate</text>
+            <g transform="translate(0,104)">
+              <text x="0" y="13" fill="var(--muted)">FB in zone</text>
+              <rect x="120" y="4" width="487" height="12" fill="var(--accent)"/>
+              <text x="615" y="14" fill="var(--accent)">696</text>
+              <text x="0" y="33" fill="var(--muted)">FB shadow</text>
+              <rect x="120" y="24" width="321" height="12" fill="var(--accent)"/>
+              <text x="449" y="34" fill="var(--accent)">459</text>
+              <text x="0" y="53" fill="var(--muted)">BRK in zone</text>
+              <rect x="120" y="44" width="228" height="12" fill="var(--accent)"/>
+              <text x="356" y="54" fill="var(--accent)">326</text>
+              <text x="0" y="73" fill="var(--muted)">BRK chase</text>
+              <rect x="120" y="64" width="223" height="12" fill="var(--accent)"/>
+              <text x="351" y="74" fill="var(--accent)">319</text>
+              <text x="0" y="93" fill="var(--muted)">OFF in zone</text>
+              <rect x="120" y="84" width="66" height="12" fill="var(--accent)" opacity=".55"/>
+              <text x="194" y="94" fill="var(--muted)">95 — needs shrinkage</text>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <figcaption>Fig 1 — The same batter, two ways of cutting his data. Head-to-head against
+      any single pitcher: 2 plate appearances. Against a pitch type in a zone region: 95 to
+      696 pitches. Bars are on a common scale.</figcaption>
+    </figure>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Head-to-head PA</th><th class="num-col">Pairs</th><th class="num-col">Share</th></tr></thead>
+        <tbody>
+          <tr><td>1–4</td><td class="num-col">5,203</td><td class="num-col">93.0%</td></tr>
+          <tr><td>5–9</td><td class="num-col">370</td><td class="num-col">6.6%</td></tr>
+          <tr><td>10–24</td><td class="num-col">22</td><td class="num-col">0.4%</td></tr>
+          <tr class="bad"><td>25+</td><td class="num-col">0</td><td class="num-col">0.0%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">Orioles batters vs individual pitchers, 2025+2026. Median 2 PA, mean 2.08,
+    maximum 19.</p>
+
+    <p>A per-matchup empirical rate built on 2 observations is not an estimate — and no
+    amount of shrinkage rescues it. Shrunk that hard, every matchup collapses back to the
+    batter's own season line and the pitcher contributes nothing at all. Hence the component
+    approach.</p>
+
+    <h3><span class="n">2.3</span>Component grain has enough data</h3>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Pitch group</th><th>Zone region</th><th class="num-col">Pitches</th><th class="num-col">Swing %</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td>Fastball</td><td>In zone</td><td class="num-col">696</td><td class="num-col">71.1</td></tr>
+          <tr><td>Fastball</td><td>Shadow</td><td class="num-col">459</td><td class="num-col">39.7</td></tr>
+          <tr class="sel"><td>Fastball</td><td>Chase</td><td class="num-col">287</td><td class="num-col">8.0</td></tr>
+          <tr><td>Breaking</td><td>In zone</td><td class="num-col">326</td><td class="num-col">56.7</td></tr>
+          <tr><td>Breaking</td><td>Shadow</td><td class="num-col">271</td><td class="num-col">39.9</td></tr>
+          <tr class="sel"><td>Breaking</td><td>Chase</td><td class="num-col">319</td><td class="num-col">20.4</td></tr>
+          <tr><td>Offspeed</td><td>In zone</td><td class="num-col">95</td><td class="num-col">73.7</td></tr>
+          <tr><td>Offspeed</td><td>Shadow</td><td class="num-col">94</td><td class="num-col">56.4</td></tr>
+          <tr><td>Offspeed</td><td>Chase</td><td class="num-col">102</td><td class="num-col">17.6</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">Pete Alonso, 2,649 pitches in 2026 — the Orioles' most-pitched-to batter.
+    Highlighted rows are the exploitable asymmetry.</p>
+
+    <p>Three things matter here. The cells are two orders of magnitude larger than the
+    head-to-head cells. The signal is real and large — <strong>this batter chases breaking
+    balls at 2.6&times; his fastball chase rate</strong>, which is exactly the kind of
+    asymmetry the product exists to surface. And the thin cells (offspeed, ~95–102) are thin
+    enough to need shrinkage, which sets the requirement in §3.5.</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Pitcher</th><th>Pitch</th><th>vs hand</th><th class="num-col">Pitches</th><th class="num-col">Velo</th><th class="num-col">Zone %</th></tr></thead>
+        <tbody>
+          <tr><td>Shane Baz</td><td>FF</td><td>L</td><td class="num-col">710</td><td class="num-col">95.8</td><td class="num-col">48.0</td></tr>
+          <tr><td>Shane Baz</td><td>KC</td><td>L</td><td class="num-col">590</td><td class="num-col">85.2</td><td class="num-col">44.1</td></tr>
+          <tr><td>Shane Baz</td><td>KC</td><td>R</td><td class="num-col">311</td><td class="num-col">85.6</td><td class="num-col">31.5</td></tr>
+          <tr><td>Shane Baz</td><td>FC</td><td>R</td><td class="num-col">291</td><td class="num-col">89.5</td><td class="num-col">51.9</td></tr>
+          <tr><td>Shane Baz</td><td>CH</td><td>L</td><td class="num-col">247</td><td class="num-col">87.7</td><td class="num-col">35.6</td></tr>
+          <tr><td>Shane Baz</td><td>FF</td><td>R</td><td class="num-col">236</td><td class="num-col">96.1</td><td class="num-col">40.7</td></tr>
+          <tr><td>Shane Baz</td><td>SI</td><td>R</td><td class="num-col">226</td><td class="num-col">95.3</td><td class="num-col">58.0</td></tr>
+          <tr><td>Shane Baz</td><td>FC</td><td>L</td><td class="num-col">119</td><td class="num-col">90.0</td><td class="num-col">53.8</td></tr>
+          <tr class="bad"><td>Shane Baz</td><td>SI</td><td>L</td><td class="num-col">19</td><td class="num-col">95.7</td><td class="num-col">52.6</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">Arsenal cells for the Orioles' most-used 2026 pitcher. The tail cell —
+    19 sinkers to left-handed batters — must shrink, not stand on its own.</p>
+
+    <p>Platoon sample sizes for regulars run 195–881 PA per side, which supports a platoon
+    split as a first-class model dimension rather than an afterthought.</p>
+
+    <h3><span class="n">2.4</span>Batted-ball outcomes are cleanly separable</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Launch angle</th><th class="num-col">BIP</th><th class="num-col">GB out %</th><th class="num-col">Air out %</th><th class="num-col">Hit %</th><th class="num-col">HR %</th><th class="num-col">Avg EV</th></tr></thead>
+        <tbody>
+          <tr><td>&lt; 10°</td><td class="num-col">48,192</td><td class="num-col">67.3</td><td class="num-col">2.3</td><td class="num-col">26.3</td><td class="num-col">0.0</td><td class="num-col">85.9</td></tr>
+          <tr><td>10–25°</td><td class="num-col">24,953</td><td class="num-col">3.6</td><td class="num-col">31.9</td><td class="num-col">60.1</td><td class="num-col">4.0</td><td class="num-col">93.1</td></tr>
+          <tr><td>25–50°</td><td class="num-col">27,281</td><td class="num-col">0.7</td><td class="num-col">72.9</td><td class="num-col">11.0</td><td class="num-col">15.0</td><td class="num-col">89.7</td></tr>
+          <tr><td>50°+</td><td class="num-col">12,136</td><td class="num-col">0.4</td><td class="num-col">96.9</td><td class="num-col">1.7</td><td class="num-col">0.0</td><td class="num-col">81.8</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">League 2026, balls in play by launch angle.</p>
+
+    <p>The requested outcome classes fall straight out of the (exit velocity, launch angle)
+    pair, which the source supplies on 99.5% of balls in play. This is the least risky
+    component in the build.</p>
+
+    <h3><span class="n">2.5</span>What the source API actually carries</h3>
+
+    <p><code>baseballsavant.mlb.com/gf?game_pk=</code> returns <strong>98 fields</strong> on
+    a given pitch (117 distinct keys exist across the corpus — see §5.3, and pin schemas
+    accordingly); <code>stg_pitch</code> extracts about 60. The unextracted remainder
+    includes several this product wants:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Field(s)</th><th>What it gives</th><th>Phase</th></tr></thead>
+        <tbody>
+          <tr><td><code>x0,z0,vx0…az</code></td><td>Full release point and trajectory — pitch-shape similarity, release consistency, tunnelling</td><td class="num-col">5</td></tr>
+          <tr><td><code>plateTime</code></td><td>Time the batter has to decide. A direct swing-decision covariate, not a proxy</td><td class="num-col">1</td></tr>
+          <tr class="sel"><td><code>pitcher_time_thru_order</code></td><td>Times-through-order penalty. <strong>A confound, not a refinement</strong> &mdash; worth 4.7pp of strikeout rate (&sect;4.5)</td><td class="num-col">1</td></tr>
+          <tr><td><code>homeRunBallparks</code></td><td>On a batted ball, how many of the 30 parks it would leave (0–30). A park-neutral HR signal handed over directly</td><td class="num-col">1</td></tr>
+          <tr><td><code>is_bip_out</code></td><td>Source's own BIP out flag — cheap cross-check on the derived classifier</td><td class="num-col">0</td></tr>
+          <tr><td><code>venue_id</code></td><td>Park identity, for park factors. Top level of the payload, not pitch level</td><td class="num-col">0</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout warn">
+      <span class="lbl">Absent from the source — must be derived or done without</span>
+      <p><strong>No xwOBA.</strong> <code>contextMetrics</code> is empty on every pitch
+      except batted balls, where it carries only <code>homeRunBallparks</code>.
+      <code>xba</code> is present on balls in play; expected wOBA is not. We compute our own
+      expected-outcome surface from (EV, LA) — §3.4.</p>
+      <p><strong>No sprint speed</strong>, so the infield-hit portion of the groundout/hit
+      split starts as a league constant. A separate Savant leaderboard endpoint would fix
+      this. <strong>No defensive positioning or catcher framing.</strong></p>
+    </div>
+
+    <p>On the StatsAPI side the realtime spine is confirmed working. The schedule endpoint
+    with <code>hydrate=probablePitcher,lineups</code> returns named probable starters up to
+    roughly three days out, and the confirmed batting order once a game enters
+    <code>Pre-Game</code>. Verified live for 2026-09-13 — Trevor Rogers vs Dylan Cease, both
+    lineups posted. <strong>This is what makes a pregame scorecard possible at all, and it is
+    not currently ingested.</strong></p>
+  </section>
+
+  <!-- ─────────────── 3 ─────────────── -->
+  <section id="s3">
+    <h2><span class="n">3</span>Model design</h2>
+
+    <p>Six absorbing outcomes: <strong>groundout, flyout, hit, home run, strikeout,
+    walk</strong> — plus a residual for hit-by-pitch and the rare oddities, carried
+    explicitly so the probabilities sum to one rather than being silently rescaled.</p>
+
+    <figure>
+      <div class="figframe">
+        <svg viewBox="0 0 940 396" role="img" aria-label="Architecture: four component models feed a count-state Markov chain, which produces six outcome probabilities, logged before first pitch and scored against observed results">
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--rule-strong)"/>
+            </marker>
+            <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+            </marker>
+          </defs>
+          <g font-family="IBM Plex Mono, monospace" font-size="10.5">
+
+            <!-- source -->
+            <rect x="0" y="120" width="128" height="62" fill="var(--sunken)" stroke="var(--rule-strong)"/>
+            <text x="64" y="143" text-anchor="middle" fill="var(--ink)" font-weight="600" font-size="11">di.stg_pitch</text>
+            <text x="64" y="159" text-anchor="middle" fill="var(--muted)">1.38M pitches</text>
+            <text x="64" y="173" text-anchor="middle" fill="var(--muted)">league-wide</text>
+
+            <line x1="128" y1="151" x2="176" y2="151" stroke="var(--rule-strong)" marker-end="url(#ar)"/>
+
+            <!-- components -->
+            <g>
+              <rect x="180" y="14" width="176" height="52" fill="var(--surface)" stroke="var(--rule-strong)"/>
+              <text x="192" y="34" fill="var(--accent)" font-weight="600">1 · ARSENAL</text>
+              <text x="192" y="50" fill="var(--muted)" font-size="9.5">P(type, loc | pitcher, count, hand)</text>
+
+              <rect x="180" y="80" width="176" height="52" fill="var(--surface)" stroke="var(--rule-strong)"/>
+              <text x="192" y="100" fill="var(--accent)" font-weight="600">2 · SWING DECISION</text>
+              <text x="192" y="116" fill="var(--muted)" font-size="9.5">P(swing | batter, type, loc, count)</text>
+
+              <rect x="180" y="146" width="176" height="52" fill="var(--surface)" stroke="var(--rule-strong)"/>
+              <text x="192" y="166" fill="var(--accent)" font-weight="600">3 · CONTACT</text>
+              <text x="192" y="182" fill="var(--muted)" font-size="9.5">P(EV, LA | contact, …)</text>
+
+              <rect x="180" y="212" width="176" height="52" fill="var(--surface)" stroke="var(--rule-strong)"/>
+              <text x="192" y="232" fill="var(--accent)" font-weight="600">4 · BIP OUTCOME</text>
+              <text x="192" y="248" fill="var(--muted)" font-size="9.5">P(out, hit, HR | EV, LA, park)</text>
+            </g>
+
+            <!-- convolution brace -->
+            <path d="M362,40 Q378,40 378,68 L378,104 Q378,132 362,132" fill="none" stroke="var(--accent)" stroke-width="1.2"/>
+            <text x="386" y="82" fill="var(--accent)" font-size="9.5">convolve</text>
+            <text x="386" y="95" fill="var(--accent)" font-size="9.5">1 × 2</text>
+
+            <line x1="356" y1="172" x2="452" y2="160" stroke="var(--rule-strong)" marker-end="url(#ar)"/>
+            <line x1="356" y1="238" x2="452" y2="176" stroke="var(--rule-strong)" marker-end="url(#ar)"/>
+            <line x1="424" y1="88" x2="452" y2="140" stroke="var(--accent)" marker-end="url(#ara)"/>
+
+            <!-- markov -->
+            <rect x="456" y="106" width="156" height="90" fill="var(--accent-soft)" stroke="var(--accent)"/>
+            <text x="534" y="128" text-anchor="middle" fill="var(--accent)" font-weight="600" font-size="11">5 · COUNT CHAIN</text>
+            <text x="534" y="146" text-anchor="middle" fill="var(--ink-2)" font-size="9.5">0-0 → 1-0 → 1-1 → …</text>
+            <text x="534" y="162" text-anchor="middle" fill="var(--ink-2)" font-size="9.5">absorbing Markov,</text>
+            <text x="534" y="176" text-anchor="middle" fill="var(--ink-2)" font-size="9.5">solved analytically</text>
+
+            <line x1="612" y1="151" x2="660" y2="151" stroke="var(--accent)" marker-end="url(#ara)"/>
+
+            <!-- outcomes -->
+            <rect x="664" y="86" width="150" height="130" fill="var(--surface)" stroke="var(--rule-strong)"/>
+            <text x="676" y="106" fill="var(--ink)" font-weight="600">SIX OUTCOMES</text>
+            <g fill="var(--ink-2)" font-size="10">
+              <text x="676" y="126">Groundout</text><text x="676" y="142">Flyout</text>
+              <text x="676" y="158">Hit</text><text x="676" y="174">Home run</text>
+              <text x="676" y="190">Strikeout</text><text x="676" y="206">Walk</text>
+            </g>
+
+            <!-- prediction log -->
+            <line x1="739" y1="216" x2="739" y2="256" stroke="var(--rule-strong)" marker-end="url(#ar)"/>
+            <rect x="628" y="254" width="222" height="62" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/>
+            <text x="739" y="274" text-anchor="middle" fill="var(--ink)" font-weight="600">PRE-REGISTERED LOG</text>
+            <text x="739" y="290" text-anchor="middle" fill="var(--muted)" font-size="9">append-only · immutable</text>
+            <text x="739" y="304" text-anchor="middle" fill="var(--muted)" font-size="9">written before first pitch</text>
+
+            <!-- observed -->
+            <line x1="628" y1="285" x2="470" y2="285" stroke="var(--rule-strong)" marker-end="url(#ar)"/>
+            <rect x="300" y="254" width="168" height="62" fill="var(--surface)" stroke="var(--rule-strong)"/>
+            <text x="384" y="274" text-anchor="middle" fill="var(--ink)" font-weight="600">SCORING</text>
+            <text x="384" y="290" text-anchor="middle" fill="var(--muted)" font-size="9">log loss · Brier</text>
+            <text x="384" y="304" text-anchor="middle" fill="var(--muted)" font-size="9">reliability curves</text>
+
+            <!-- baselines -->
+            <rect x="300" y="326" width="168" height="44" fill="var(--sunken)" stroke="var(--rule)"/>
+            <text x="384" y="344" text-anchor="middle" fill="var(--ink-2)" font-size="9.5">vs B0 league · B1 batter</text>
+            <text x="384" y="358" text-anchor="middle" fill="var(--ink)" font-size="9.5" font-weight="600">vs B2 marginal blend</text>
+            <line x1="384" y1="316" x2="384" y2="323" stroke="var(--rule-strong)" marker-end="url(#ar)"/>
+
+            <!-- feedback arrow -->
+            <path d="M300,285 L120,285 L120,200" fill="none" stroke="var(--accent)" stroke-dasharray="4 3" marker-end="url(#ara)"/>
+            <text x="128" y="242" fill="var(--accent)" font-size="9.5">recalibrate</text>
+          </g>
+        </svg>
+      </div>
+      <figcaption>Fig 2 — Components are estimated independently where data is dense, then
+      composed. Convolving the arsenal distribution against the swing-decision surface is the
+      literal answer to the question posed; the Markov chain turns per-pitch probabilities into
+      per-PA ones. The dashed return path is what makes it a scorecard rather than an opinion.</figcaption>
+    </figure>
+
+    <h3><span class="n">3.1</span>Why the Markov chain is the right composition</h3>
+
+    <p>The alternative — predicting PA outcomes directly from batter and pitcher season
+    rates — cannot represent the mechanism the product claims to explain. Walking the count
+    forward gets three things for free:</p>
+
+    <ol>
+      <li><strong>Strikeout and walk rates emerge rather than being modelled.</strong> They
+      are the two absorbing states reached by accumulating strikes or balls. A batter who
+      chases breaking balls at 20.4% against a pitcher who throws 44% breaking balls reaches
+      two strikes more often, and the K probability rises out of that mechanism rather than
+      being asserted.</li>
+      <li><strong>Count leverage comes along automatically.</strong> Swing decision is
+      strongly count-dependent, and the chain conditions on count at every step.</li>
+      <li><strong>It composes with work already in the warehouse.</strong>
+      <code>lake.dim_win_expectancy</code> is already keyed on <code>(half_inning, inning,
+      outs, base_state, score_diff, balls, strikes)</code>. The count-state machinery, its
+      edge cases and its sample-size problems are known shapes here, not new ones.</li>
+    </ol>
+
+    <p>Each PA is a finite absorbing chain — and <strong>it is a DAG, not a general Markov
+    chain</strong>, because balls and strikes only ever increase. The twelve non-absorbing
+    states topologically order by <code>balls + strikes</code> and solve in a single forward
+    pass; the sole cycle is the two-strike foul self-loop, which has the closed form
+    <code>1/(1 - p_foul)</code>. No iteration, no matrix solve, no numeric library. Settled
+    rather than proposed — §5.6 prototypes it end to end at 2.1s for 293,181 matchups.</p>
+
+    <h3><span class="n">3.2</span>Swing decision surface — the batter half</h3>
+    <p>Grain: <code>batter × pitch_type_group × location_cell × count_state</code>. Location
+    must be a zone/shadow/chase partition rather than raw coordinates, both to control cell
+    count and because of the coordinate problem in §5.1. The 0.83 ft half-width already
+    established in this project (CLAUDE.md fact #3 — plate half-width plus ball radius) is
+    the correct zone boundary here too, and reusing it keeps the two scorecards
+    geometrically consistent.</p>
+
+    <h3><span class="n">3.3</span>Contact quality and batted-ball outcome</h3>
+    <p>Given contact, predict the (EV, LA) joint distribution conditioned on batter, pitch
+    type and location — batters hit fastballs in the zone harder and at different angles
+    than breaking balls off the plate, and that is a large part of what "matchup" means.
+    Then map (EV, LA, spray, park) to the outcome classes, with the league table in §2.4 as
+    the empirical target. <code>homeRunBallparks</code> gives a park-neutral home run
+    probability directly, which beats fitting park effects from scratch on one season.</p>
+
+    <h3><span class="n">3.4</span>Shrinkage is mandatory, not optional</h3>
+
+    <div class="callout warn">
+      <span class="lbl">This project has already been burned by raw per-cell averages</span>
+      <p><code>dim_win_expectancy</code> has 34,338 populated cells, of which <strong>29,752
+      sit below the 30-sample usability threshold</strong> — its own warn-level test fires
+      routinely by design. The matchup model has strictly worse sparsity and must not repeat
+      it.</p>
+    </div>
+
+    <p>Every component estimate is an empirical-Bayes posterior with an explicit hierarchy:</p>
+<pre>  cell  <b>-&gt;</b>  player overall  <b>-&gt;</b>  player-type / role group  <b>-&gt;</b>  league</pre>
+
+    <p>So Shane Baz's 19 sinkers to left-handed batters shrink toward his overall sinker
+    location, then toward the league right-handed-starter sinker prior. Each published cell
+    carries its effective sample size and the shrinkage weight applied, <strong>and the site
+    must show them</strong>. A projection built on 19 pitches and one built on 710 should not
+    look the same on the page.</p>
+
+    <h3><span class="n">3.5</span>Explicitly out of scope for v1</h3>
+    <p>Pitch sequencing and tunnelling (the arsenal model is a marginal distribution, not a
+    sequence model), defensive alignment, weather, baserunner-dependent BIP outcomes beyond
+    the GB/air split, catcher framing, and handedness-of-release interactions beyond simple
+    L/R. Each is a phase-5 candidate.</p>
+  </section>
+
+  <!-- ─────────────── 4 ─────────────── -->
+  <section id="s4">
+    <h2><span class="n">4</span>The feedback loop</h2>
+
+    <p class="lead">Yes, it is required — and it is the most important part of the design.</p>
+
+    <p>The umpire scorecard is verifiable by construction: the pitch was in the zone or it
+    was not, and one pitch settles it. A matchup projection is never settled by one plate
+    appearance. A 62% groundout projection followed by a home run is not a wrong prediction.
+    Without a scoring apparatus the product is unfalsifiable — which is the exact failure
+    mode of most public projection content, and the thing worth doing differently.</p>
+
+    <h3><span class="n">4.1</span>Pre-registration</h3>
+    <p>A projection is written to an append-only log with a model version hash and a
+    timestamp <strong>before first pitch</strong>, and never updated in place. In-game
+    projections are logged as separate rows with their own state key, not as revisions.
+    Without this the whole loop is retrodiction and worthless. This is the single property
+    most worth being strict about.</p>
+
+    <p><code>fct_matchup_prediction</code> is append-only and immutable — the one table in
+    this warehouse that is neither <code>delete+insert</code> nor <code>CREATE OR
+    REPLACE</code>. It is also, consequently, the one table that <em>cannot be re-derived
+    from bronze</em>, and so it joins bronze as a thing that must actually be backed up.</p>
+
+    <h3><span class="n">4.2</span>Scoring rules</h3>
+    <p>Accuracy is the wrong metric — always predicting "groundout" scores well and says
+    nothing. Use proper scoring rules over the full six-class distribution:</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Metric</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td>Multiclass log loss</td><td>Primary. Punishes confident wrongness, which is the failure mode that matters</td></tr>
+          <tr><td>Brier score</td><td>Secondary, bounded, less sensitive to single near-zero predictions</td></tr>
+          <tr><td>Reliability curves</td><td>Per outcome class, decile-binned predicted vs observed. The calibration story the site should actually show</td></tr>
+          <tr><td>Expected vs actual counts</td><td>Per batter, per pitcher, per pitch type — where the model is biased, not just how much</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3><span class="n">4.3</span>Baselines — the part that decides whether this is real</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>#</th><th>Baseline</th><th>What beating it proves</th></tr></thead>
+        <tbody>
+          <tr><td>B0</td><td>League-average outcome rates</td><td>Almost nothing. A floor.</td></tr>
+          <tr><td>B1</td><td>Batter's season rates, pitcher ignored</td><td>That the pitcher carries information</td></tr>
+          <tr class="sel"><td>B2</td><td>Marginal blend of batter and pitcher season rates (odds-ratio / Log5-style)</td><td><strong>That the interaction is real</strong> — that swing profile against arsenal beats simply combining the two players' overall quality</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <span class="lbl">B2 is the honest bar</span>
+      <p>If the model cannot beat B2, the premise of the product is not supported, and the
+      right response is to <strong>say so on the site rather than ship it anyway</strong>.
+      Treat that outcome as a legitimate result, not a failure — a documented negative
+      finding is a better portfolio artifact than an unvalidated projection.</p>
+    </div>
+
+    <h3><span class="n">4.4</span>Expected effect size — setting the bar honestly</h3>
+    <p>Single-PA outcomes are dominated by irreducible variance. Home runs happen in roughly
+    3% of plate appearances and are close to unpredictable at the individual-PA level. A
+    realistic expectation is a <strong>low single-digit percentage improvement in log loss
+    over B2</strong>, concentrated in the strikeout/walk and groundout/flyout splits where
+    batter and pitcher tendencies are genuinely stable, and close to zero on home runs.</p>
+
+    <p>Stating this up front matters, because the natural way to look at a matchup scorecard
+    is to check whether it "called" individual plate appearances — and by that standard a
+    correct model looks broken. <strong>The site copy must lead with calibration, not with
+    individual calls.</strong></p>
+
+    <h3><span class="n">4.5</span>Proof-of-concept scope: what is predicted, and when</h3>
+    <p>The PoC is <strong>each game's posted lineup against the opposing probable
+    starter</strong>, projected once and locked before first pitch. Measured on 2026:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th class="num-col">League</th><th class="num-col">Orioles</th></tr></thead>
+        <tbody>
+          <tr><td>PAs faced by the starter</td><td class="num-col">96,401 of 168,902 (<strong>57.1%</strong>)</td><td class="num-col">3,150 of 5,612 (56.1%)</td></tr>
+          <tr><td>PAs per start</td><td class="num-col">21.6 avg, 23 median</td><td class="num-col">&mdash;</td></tr>
+          <tr><td>Games</td><td class="num-col">4,472 starts</td><td class="num-col">149</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout warn">
+      <span class="lbl">Intra-game re-projection is out of scope &mdash; including it would invalidate the test</span>
+      <p><strong>1. It would contaminate the baseline comparison.</strong> B1 and B2 (&sect;4.3)
+      are season-rate baselines with no count state. A projection updated to a 1-2 count
+      would beat them comfortably &mdash; for reasons unrelated to whether swing profile against
+      arsenal carries information. The model would "win" and the PoC would have proved
+      nothing.</p>
+      <p><strong>2. Repeated predictions within a PA are not independent observations.</strong>
+      Logging at 0-0, 1-0, 1-1, 2-1 multiplies rows without multiplying information;
+      confidence intervals computed on that row count are too narrow, and any improvement
+      over B2 would look more significant than it is.</p>
+      <p><strong>3. The question does not require it.</strong> "Does this batter's swing
+      profile against this pitcher's arsenal beat combining their season lines?" is answered
+      entirely by the locked pre-game projection.</p>
+    </div>
+
+    <p><strong>But one thing that looks like intra-game updating is mandatory.</strong>
+    Measured on 2026 starter-faced PAs:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Times through</th><th class="num-col">PAs</th><th class="num-col">K%</th><th class="num-col">Hit%</th><th class="num-col">HR%</th></tr></thead>
+        <tbody>
+          <tr><td>1st</td><td class="num-col">39,669</td><td class="num-col">24.1</td><td class="num-col">21.1</td><td class="num-col">3.2</td></tr>
+          <tr><td>2nd</td><td class="num-col">36,866</td><td class="num-col">20.6</td><td class="num-col">22.6</td><td class="num-col">3.2</td></tr>
+          <tr><td>3rd</td><td class="num-col">19,385</td><td class="num-col">19.4</td><td class="num-col">22.8</td><td class="num-col">3.3</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p><strong>Strikeout rate falls 4.7 points from the first time through to the third &mdash; an
+    effect larger than the entire matchup signal the model is trying to detect</strong>
+    (&sect;4.4 puts that at low single-digit percent in log loss). A card that projects all of a
+    batter's plate appearances identically is wrong in a known, systematic, measurable
+    direction, and that error would swamp what the PoC is measuring.</p>
+
+    <p>The fix is not intra-game updating. It is a <strong>richer pre-game projection</strong>:
+    project each lineup slot's 1st, 2nd and 3rd plate appearance separately, with
+    times-through-order as a model dimension. TTO is knowable in advance from the batting
+    order &mdash; it needs no in-game information, so the projection stays fully pre-registered.
+    <strong>This moves <code>pitcher_time_thru_order</code> out of phase 2 into phase 1: it
+    is a confound, not a refinement.</strong></p>
+
+    <p>Two more rules, both pre-specified before any scoring runs:</p>
+    <ul>
+      <li><strong>When the starter leaves, score only the plate appearances actually faced
+      against him.</strong> At 57.1% of PAs league-wide this retains a clear majority, and
+      the rule is mechanical rather than a judgement made after seeing results.</li>
+      <li><strong>Validate league-wide; publish Orioles-only.</strong> The Orioles-only
+      validation sample is <strong>3,150 PAs</strong>, very likely underpowered for a
+      low-single-digit log-loss effect. The model already trains league-wide, so validating
+      against all 96,401 starter-faced PAs is a <strong>~30x larger test</strong> &mdash; and,
+      measured, at essentially no cost. Orioles-first (&sect;6.2) is a <em>publication</em>
+      scope and a hand-inspection convenience; it must not become the <em>evaluation</em>
+      scope. Phase 3 should also compute the paired per-PA log-loss standard deviation
+      empirically and report a confidence interval, not a point estimate.</li>
+    </ul>
+
+    <p><strong>The league-wide validation workload is much smaller than the
+    cross-product</strong>, because only pairs that actually happened need projecting.
+    Measured on 2026:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th class="num-col">Cells</th><th class="num-col">Convolution</th><th class="num-col">Chain solve</th><th class="num-col">Peak RSS</th></tr></thead>
+        <tbody>
+          <tr><td>Exhaustive cross-product (&sect;5.6 stress test)</td><td class="num-col">293,181</td><td class="num-col">16.3s</td><td class="num-col">2.1s</td><td class="num-col">3.94 GiB</td></tr>
+          <tr class="sel"><td><strong>League-wide validation (pairs that occurred)</strong></td><td class="num-col">33,193</td><td class="num-col">2.2s</td><td class="num-col">0.33s</td><td class="num-col">0.58 GiB</td></tr>
+          <tr><td>Orioles slice of the same</td><td class="num-col">1,115</td><td class="num-col">&mdash;</td><td class="num-col">&mdash;</td><td class="num-col">&mdash;</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>96,466 starter-faced PAs resolve to only 33,193 distinct batter/starter pairs, or
+    81,226 once split by times-through-order. That is <strong>15% of the memory budget</strong>
+    and a few seconds &mdash; so scoping to the Orioles would have saved nothing measurable
+    while costing a 30x reduction in statistical power. Serving is smaller still:
+    <strong>17.7 distinct pairs per game on average, 21 at most.</strong></p>
+
+    <p>Intra-game projection remains a legitimate phase-5 <em>product</em> feature &mdash; a live
+    view of what the count is doing to a plate appearance. If built, it is logged as a
+    separate population with its own count-aware baseline, and never pooled into the phase-3
+    scoring.</p>
+
+    <h3><span class="n">4.6</span>Drift</h3>
+    <p>Players change within a season. Track rolling calibration by month and alert when it
+    degrades, reusing the existing ntfy.sh alerting path. Component estimates should be
+    recency-weighted, and the half-life is itself a parameter to be fit through the scoring
+    loop rather than assumed.</p>
+  </section>
+
+  <!-- ─────────────── 5 ─────────────── -->
+  <section id="s5">
+    <h2><span class="n">5</span>Constraints inherited from this pipeline</h2>
+
+    <h3><span class="n">5.1</span>The coordinate change is a direct, material problem <span class="tag hold">decide now</span></h3>
+    <p>CLAUDE.md fact #2: <code>plate_x</code>/<code>plate_z</code> moved from front-of-plate
+    to middle-of-plate in 2026, and <code>sz_top</code>/<code>sz_bot</code> moved from
+    stringer-set to ABS-derived. Every prior aggregate in this project could dodge this by
+    partitioning on <code>location_basis</code>.</p>
+
+    <p><strong>This model cannot dodge it</strong>, because its central object is a
+    location-keyed swing surface. The consequence is concrete: location-conditioned
+    components can only pool seasons after a coordinate transform, and until that transform
+    is built and validated they are <strong>2026-only</strong> — 655,675 league pitches and
+    22,298 Orioles batting pitches, roughly half the corpus. Pitch-type-conditioned
+    components without a location term can pool both seasons safely.</p>
+
+    <div class="callout">
+      <span class="lbl">Recommendation</span>
+      <p><strong>Accept 2026-only for v1</strong> and widen the shrinkage priors accordingly.
+      The transform is a research task with its own error bars, and contaminating the model's
+      central surface with an unvalidated coordinate mapping is worse than having half the
+      data.</p>
+    </div>
+
+    <h3><span class="n">5.2</span><code>events</code> is denormalised across the plate appearance</h3>
+    <p><code>stg_pitch.events</code> carries the PA outcome on <em>every</em> pitch of the
+    PA, not just the last — the 2026 season shows 180,332 rows labelled
+    <code>Strikeout</code> across 2,229 games, about five times more strikeouts than were
+    actually thrown. Taking the last pitch per <code>(game_pk, at_bat_number)</code> gives
+    the true 168,771 PAs and 37,174 strikeouts (22.0%, which matches reality).</p>
+    <p>There is no PA-grain model in the warehouse today. <code>fct_plate_appearance</code>
+    is a phase-0 prerequisite, and it needs a <code>unique</code> test on
+    <code>(game_pk, at_bat_number)</code> for the same reason <code>stg_game</code> needed
+    one.</p>
+
+    <h3><span class="n">5.3</span><code>stg_pitch</code> cannot simply absorb more columns
+      <span class="tag ok">measured &amp; solved</span></h3>
+    <p>CLAUDE.md is explicit: <code>stg_pitch</code>'s independent <code>json_extract</code>
+    calls make peak memory scale with <em>extracts × threads</em>, and <em>"if anyone ever
+    adds columns to <code>stg_pitch</code>, this gets worse, not better."</em> It is actually
+    62 distinct JSON paths across 69 call sites today, and this plan wants ~98 columns — so
+    this is <strong>the single largest delivery risk in phase 0</strong>.</p>
+
+    <p>The options were benchmarked on burrow on 2026-09-13 against a faithful copy of the
+    real source — 1,380,938 pitch rows read from bronze, at the production 4 GB memory
+    limit, each variant in a fresh process, peak RSS from <code>VmHWM</code>:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>Approach</th><th class="num-col">62 cols, 2 thr</th><th class="num-col">98 cols, 4 thr</th><th class="num-col">Peak RSS @98</th></tr></thead>
+        <tbody>
+          <tr class="bad"><td>A</td><td>Current — N independent <code>-&gt;&gt;</code> extracts</td><td class="num-col">OOM at 0.9s</td><td class="num-col">OOM at 1.4s</td><td class="num-col">—</td></tr>
+          <tr><td>B</td><td>List-form <code>json_extract(pitch, ['$.a',…])</code></td><td class="num-col">19.2s</td><td class="num-col">18.7s</td><td class="num-col">3.33 GiB</td></tr>
+          <tr><td>C</td><td><code>from_json(pitch, '&lt;declared schema&gt;')</code></td><td class="num-col">11.3s</td><td class="num-col">12.7s</td><td class="num-col">3.17 GiB</td></tr>
+          <tr class="sel"><td>D</td><td>Type once in ODS; <code>stg_pitch</code> a pure projection</td><td class="num-col">1.4s</td><td class="num-col">1.6s</td><td class="num-col">1.87 GiB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">All three alternatives verified byte-identical to the current approach —
+    81,515 rows × 62 columns, two-way <code>EXCEPT ALL</code>, zero difference. Same
+    equivalence method already used to validate the ODS incremental splice.</p>
+
+    <p><strong>Option A reproduces the documented failure exactly</strong> — OOM at 4 GB on
+    <em>two</em> threads, in under a second, which is why the DI ops are pinned to
+    <code>MLB_DUCKDB_THREADS=1</code> today. It does not survive contact with this plan's
+    column count.</p>
+
+    <div class="callout">
+      <span class="lbl">Recommendation — option D</span>
+      <p>Parse the pitch object once, in ODS, into typed columns. <code>stg_pitch</code>
+      then does no JSON work at all and becomes a cheap rename/cast projection.</p>
+    </div>
+
+    <ul>
+      <li><strong>~8× faster than the next best option, ~165× faster than today's measured
+      1-thread full refresh</strong> — 1.6s against the documented 264s.</li>
+      <li><strong>Removes the <code>MLB_DUCKDB_THREADS=1</code> special-casing</strong> in
+      both DI build ops, and with it the deploy-time failure loop CLAUDE.md describes: a
+      view-to-table transition forces a full rebuild, which OOMs, which leaves the view in
+      place, so the next tick repeats it.</li>
+      <li><strong>Fixes the cost for every consumer</strong>, not just <code>stg_pitch</code>
+      — the parse happens once per ODS build rather than once per model reading the blob.</li>
+      <li><strong>Adding columns becomes nearly free</strong>, which is the actual question
+      this plan needs answered. Under A, cost scales with <em>columns × threads</em> and
+      falls off a cliff. Under D, <code>stg_pitch</code> grows linearly from a 1.6s base.</li>
+    </ul>
+
+    <p>Note the ~3.2 GiB that B and C still consume is mostly <em>output
+    materialisation</em>, not parsing: D produces the identical 98-column output in 1.87 GiB.
+    So B and C carry roughly 1.3 GiB of parse working set on <em>every</em> rebuild. D pays
+    it once, in ODS, at 23.7s and 2.32 GiB peak for all 98 columns.</p>
+
+    <h3><span class="n">5.3.1</span>Build it as a real table, with no JSON blob retained</h3>
+    <p>Verified end to end — reading all 4,709 bronze partitions and writing typed columns
+    in a single pass, at the production 4 GB limit on 4 threads:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th class="num-col">Measured</th></tr></thead>
+        <tbody>
+          <tr><td>Columns</td><td class="num-col">108 typed — the 62 in use today, plus every field this plan needs</td></tr>
+          <tr><td>Rows</td><td class="num-col">1,379,137</td></tr>
+          <tr class="sel"><td>Build time</td><td class="num-col">106.6s — <em>less</em> than the 117s the current blob-only ODS build takes</td></tr>
+          <tr class="sel"><td>Peak RSS</td><td class="num-col">1.28 GiB — against a 4 GB limit the current design OOMs at</td></tr>
+          <tr class="sel"><td>On disk</td><td class="num-col">0.39 GB — against 1.57 GB for the JSON-blob table it replaces</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>The warehouse gets roughly <strong>1.2 GB smaller</strong> while gaining 46 columns.
+    End to end: today's ODS 117s + <code>stg_pitch</code> 264s ≈ 381s becomes 106.6s + ~1.6s
+    ≈ 108s — <strong>~3.5× faster, at a quarter of the storage, with no JSON left anywhere
+    downstream.</strong></p>
+
+    <div class="callout warn">
+      <span class="lbl">The real risk in D — schema drift, and it is not hypothetical</span>
+      <p>A declared schema silently drops keys it does not name, where today's opaque blob
+      preserves everything and lets <code>stg_pitch</code> choose later. Measured across the
+      full corpus: <strong>117 distinct keys have been seen, but only 98 appear in any single
+      game, and only 25 appear on every pitch.</strong> A schema pinned from one game's
+      sample — exactly how it would naturally be written — would silently lose 19 keys,
+      including <code>is_last_pitch</code> and an <code>abs_challenge</code> distinct from
+      <code>is_abs_challenge</code>.</p>
+    </div>
+
+    <p>Two mitigations, both cheap and both required:</p>
+    <ol>
+      <li><strong>Pin the schema from a corpus-wide <code>json_keys</code> census, never
+      from a sample</strong> — and re-run that census as a test so a new key fails the build
+      loudly. It runs in seconds over 1.38M rows, and turns silent drift on an undocumented
+      endpoint into the same fail-closed posture the publication path already uses.</li>
+      <li><strong>Recover missed fields from bronze, not from a retained blob column.</strong>
+      An earlier draft of this plan proposed keeping the raw <code>pitch</code> blob
+      alongside the typed columns as a safety net. That is the wrong trade — it re-introduces
+      the 1.57 GB this change exists to remove, in order to duplicate something bronze
+      already holds durably (§5.5). Re-parsing bronze costs ~107s, not an API re-pull.</li>
+    </ol>
+
+    <p>D does not reintroduce the bug that made the blob opaque in the first place. That bug
+    was <code>boxscore.teams.{home,away}.players</code>, a map keyed by dynamic per-game
+    player IDs. The pitch objects themselves have a fixed key set, so declaring their schema
+    is <em>pinning</em>, not inferring — and it strengthens rather than weakens the invariant
+    the ODS incremental path depends on: nothing inferred from the files, so a 15-partition
+    read cannot produce a different shape than a 4,668-partition one.</p>
+
+    <h3><span class="n">5.4</span>Hardware is not the constraint — measured <span class="tag no">don't buy</span></h3>
+    <p>The obvious reading of §5.3 is that burrow needs more machine. It does not, and the
+    upgrade most people would reach for first is measurably useless here. Measured
+    2026-09-13:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Resource</th><th>Actual</th><th>Does buying more help?</th></tr></thead>
+        <tbody>
+          <tr><td>Disk</td><td>Hitachi HDS72101 — a <strong>7200rpm spinning disk</strong>, ~2010 vintage, 194 MB/s sequential</td><td><strong>No.</strong> Bronze is 1.9 GB against 15.9 GB of RAM, so it lives in page cache. A raw read of all 4,709 bronze files, warm, is <strong>0.55s</strong>. An SSD buys back essentially nothing</td></tr>
+          <tr><td>RAM</td><td>15.9 GB total, <strong>14 GB available</strong>, 1.8 GB in use</td><td><strong>No.</strong> The OOM was never physical exhaustion — it is a self-imposed 4 GB DuckDB limit protecting the other services and the container cap. After option D, peak is 1.28 GiB</td></tr>
+          <tr><td>CPU</td><td>Intel i7-2600K, <strong>launched Q1 2011</strong>, 4c/8t, no AVX2</td><td><strong>The real ceiling</strong> — gzip decompression alone is 54.5s of single-threaded CPU, and DuckDB's vectorised execution wants AVX2 Sandy Bridge lacks. But that is a new machine, and after option D the heaviest transform is 1.6s</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <span class="lbl">Verdict</span>
+      <p><strong>Hardware would have papered over a design that decompressed and re-parsed
+      the same document 62 times.</strong> The fix is free, in software, and leaves the box
+      with headroom.</p>
+    </div>
+
+    <p>The one change that <em>would</em> help is also software: <strong>bronze is gzipped,
+    and zstd is strictly better for this data.</strong> Measured on 200 real bronze files —
+    and the bronze gzip is already at level 9, so this is not a level-mismatch artifact:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Encoding</th><th class="num-col">Size</th><th class="num-col">vs gzip</th><th class="num-col">Decompress</th></tr></thead>
+        <tbody>
+          <tr><td>Raw JSON</td><td class="num-col">569.8 MB</td><td class="num-col">—</td><td class="num-col">—</td></tr>
+          <tr><td>gzip -9 (as ingested)</td><td class="num-col">82.8 MB</td><td class="num-col">—</td><td class="num-col">4.77s</td></tr>
+          <tr class="sel"><td>zstd -3</td><td class="num-col">34.8 MB</td><td class="num-col">2.4× smaller</td><td class="num-col">0.77s — 6.2× faster</td></tr>
+          <tr><td>zstd -10</td><td class="num-col">26.9 MB</td><td class="num-col">3.1× smaller</td><td class="num-col">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>These documents are pathologically repetitive — the same ~108 keys, ~300 times per
+    file — and DEFLATE's 32 KB window cannot exploit redundancy at that range while zstd's
+    can. DuckDB reads <code>.zst</code> natively, so this is a re-compression migration and a
+    one-word change in the bronze writer. It takes bronze from 1.9 GB to ~0.8 GB, which
+    matters mostly for the deeper backfill §5.1 wants: CLAUDE.md's ~7 GB gzipped estimate for
+    league-wide 2015–2026 becomes ~2.9 GB.</p>
+
+    <h3><span class="n">5.5</span>Bronze stays — the redundant copy is the JSON blob, not bronze</h3>
+    <p>The natural instinct on seeing 4,709 bronze files <em>plus</em> an ODS table is that
+    the same data is stored twice and one copy should go. That is correct, and <strong>the
+    copy to drop is the ODS JSON blob, which is exactly what option D does</strong> — 1.57 GB
+    of JSON text inside the warehouse, duplicating bronze, replaced by a 0.39 GB typed
+    table.</p>
+
+    <p>Deleting <em>bronze</em> after load is the version of that instinct to resist:</p>
+    <ul>
+      <li><strong>It is the only non-re-derivable artifact in the system.</strong> CLAUDE.md
+      states the invariant directly: "bronze is the only thing worth backing up; everything
+      else is re-derivable." Reverse that and the ODS table becomes the sole copy.</li>
+      <li><strong>Re-pulling costs ~78 minutes minimum</strong> — 4,709 games at the 1 req/sec
+      politeness interval in <code>config.py</code> — and only if <code>/gf</code> still
+      serves those games. It is an undocumented internal endpoint with no stability
+      guarantee.</li>
+      <li><strong>The declared-schema risk in §5.3 makes bronze load-bearing.</strong> 117
+      keys exist corpus-wide and only 98 appear in any one game. When a field turns out to be
+      needed that the schema did not declare, bronze makes that a re-parse instead of a
+      re-download.</li>
+      <li><strong>Statcast restates "final" data for days</strong> (fact #4). Bronze is what
+      lets a restatement be diffed rather than merely overwritten.</li>
+      <li><strong>The space argument does not hold.</strong> Bronze is 1.9 GB against 51 GB
+      free — 3.7% of free space. Under zstd it is ~0.8 GB. There is nothing to reclaim.</li>
+    </ul>
+
+    <p>On the file count specifically: one file per <code>game_pk</code> is deliberate, and
+    the 0.55s warm read shows it costs nothing. It would matter on a cold cache, where 4,709
+    seeks on a spinning disk are not free — but bronze fits in page cache and stays there.
+    Consolidating into larger files would trade that non-problem for a real one: fact #4's
+    7-day restatement window rewrites individual games, so per-game files rewrite ~400 KB
+    while per-month files would rewrite ~100 MB for the same correction.</p>
+
+    <h3><span class="n">5.6</span>Compute architecture — prototyped, and it fits <span class="tag ok">no new runtime</span></h3>
+    <p>The matchup workload is a different <em>shape</em> of computation from anything this
+    pipeline does today: not a big scan feeding an aggregate, but a convolution of two
+    distributions followed by a per-matchup state-machine solve. The obvious worry is that it
+    drags in a Python modelling runtime — and there is none to drag in. Verified 2026-09-13:
+    <strong>numpy, scipy, pandas, sklearn and statsmodels are absent from both the bare-host
+    <code>.venv</code> and the Dagster container.</strong> The pipeline is pure SQL, and the
+    stated property "the transformation path is deterministic" depends on it staying so.</p>
+
+    <div class="callout">
+      <span class="lbl">Why it can stay pure SQL</span>
+      <p>The count graph is a <strong>DAG</strong>, not a general Markov chain — balls and
+      strikes only ever increase, so the twelve non-absorbing states topologically order by
+      <code>balls + strikes</code> and solve in a single twelve-step forward pass. The only
+      cycle is the two-strike foul self-loop, and that has a closed form: renormalise the
+      other transitions by <code>1/(1 - p_foul)</code> at <code>strikes = 2</code>.
+      <strong>No iteration, no matrix solve, no linear-algebra library.</strong> In dbt this
+      is a Jinja loop over twelve states.</p>
+    </div>
+
+    <p>A full prototype was built and run against the live warehouse — component models with
+    empirical-Bayes shrinkage, the arsenal-by-swing-profile convolution, and the chain solve,
+    all in SQL:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Stage</th><th class="num-col">Time</th><th class="num-col">Scale</th></tr></thead>
+        <tbody>
+          <tr><td>Component models</td><td class="num-col">0.5s</td><td class="num-col">655,675 pitches</td></tr>
+          <tr><td>Convolution → per-pitch distribution per (batter, pitcher, count)</td><td class="num-col">16.3s</td><td class="num-col">3,518,172 rows</td></tr>
+          <tr class="sel"><td>Count-chain solve → six PA outcome probabilities</td><td class="num-col">2.1s</td><td class="num-col">293,181 matchups</td></tr>
+          <tr class="sel"><td><strong>Total</strong></td><td class="num-col"><strong>~19s</strong></td><td class="num-col">483 batters × 607 pitchers</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Peak RSS 3.94 GiB. Probabilities sum to <strong>exactly 1.0</strong> across all
+    293,181 matchups, and the projected league-average outcome mix reproduces the observed
+    2026 season:</p>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th class="num-col">K</th><th class="num-col">BB</th><th class="num-col">GB</th><th class="num-col">AIR</th><th class="num-col">HIT</th><th class="num-col">HR</th></tr></thead>
+        <tbody>
+          <tr><td>Projected</td><td class="num-col">23.8</td><td class="num-col">9.0</td><td class="num-col">21.2</td><td class="num-col">24.5</td><td class="num-col">18.4</td><td class="num-col">3.0</td></tr>
+          <tr><td>Actual 2026</td><td class="num-col">22.0</td><td class="num-col">8.7</td><td class="num-col">20.6</td><td class="num-col">24.2</td><td class="num-col">18.6</td><td class="num-col">3.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tcap">The phase-2 gate, met by a prototype. K runs ~1.8pp high — most likely
+    the unmodelled hit-by-pitch residual plus the foul self-loop approximation. A phase-1
+    calibration item, not a structural problem.</p>
+
+    <div class="callout warn">
+      <span class="lbl">The structural rule this surfaced — the important finding</span>
+      <p>Component tables must be materialised <strong>dense over their full cell grid</strong>,
+      with unobserved cells carrying the prior — never built from observed rows alone.
+      Shrinkage of the form <code>(n + prior*k)/(total + k)</code> only normalises when every
+      cell of the group is present; build it from observed rows and the probabilities
+      silently stop summing to one.</p>
+      <p>This failed <em>quietly</em> in the prototype, twice — a 9.8% strikeout rate, then
+      14.3%, against an actual 22.0%. Plausible-looking numbers, no error, no warning, mass
+      draining out through arsenal cells a pitcher had never thrown. Only an explicit
+      sum-to-one assertion caught it; the diagnostic showed arsenal mixes ranging from
+      <strong>0.0096 to 1.0</strong>.</p>
+    </div>
+
+    <ul>
+      <li>Every component model cross-joins its full grid and coalesces to the prior.</li>
+      <li><code>sum(p) = 1</code> per group is a <strong>first-class dbt test on every
+      component</strong>, not a debugging step — the same fail-closed posture the rest of the
+      pipeline takes, applied to the one failure mode that produces publishable-looking
+      nonsense.</li>
+    </ul>
+
+    <p><strong>Performance implications, honestly split.</strong> <em>Serving is a
+    non-issue</em> — a pregame card is 9 batters against one probable starter, milliseconds
+    off tables already built; the existing 2-minute tick is ample and no new infrastructure
+    is needed. <em>Backtesting does not stress the box either, once scoped correctly</em> &mdash; the
+    3.94 GiB figure above is the <em>exhaustive</em> cross-product, every qualified batter
+    against every qualified pitcher, which is a stress test rather than a workload anyone
+    needs. The actual phase-3 backtest projects only pairs that really occurred: 33,193 of
+    them, measured at 2.2s and <strong>0.58 GiB</strong> (&sect;4.5). An earlier draft
+    recommended chunking the backtest by batter cohort on the strength of the 3.94 GiB
+    number; that is unnecessary. What remains true: if anyone ever does want the exhaustive
+    cross-product it sits right against the 4 GB cap, and the answer then is to chunk it
+    &mdash; never to raise the memory limit, which is what pushes DuckDB past the container cap
+    into kernel OOM territory.</p>
+
+    <h3><span class="n">5.7</span>Other inherited traps</h3>
+    <p>Doubleheaders share a date with distinct <code>game_pk</code>; spring training must be
+    filtered by <code>game_type</code>; Savant's CSV search truncates at 25,000 rows and is
+    not to be used; pitch-timer pseudo-pitches carry a null <code>pitch_number</code> and are
+    already excluded upstream; <code>dim_win_expectancy</code> is a full rebuild excluded
+    from the in-window tick, and any new full-aggregate model here must follow the same
+    pattern.</p>
+  </section>
+
+  <!-- ─────────────── 6 ─────────────── -->
+  <section id="s6">
+    <h2><span class="n">6</span>Delivery plan</h2>
+
+    <ol class="phases">
+      <li><span class="n">0</span>
+        <div>
+          <h4>Foundation</h4>
+          <p>Type the pitch object once in ODS (§5.3 option D), keeping the raw blob and a
+          key-census drift test; <code>stg_pitch</code> becomes a pure projection. New
+          fields (<code>plateTime</code>, TTO, <code>homeRunBallparks</code>,
+          <code>is_bip_out</code>, release/trajectory, <code>venue_id</code>);
+          <code>fct_plate_appearance</code> at PA grain; <code>dim_park</code>; StatsAPI
+          probables + lineups ingest.</p>
+          <span class="gate">Gate — <code>stg_pitch</code> output byte-identical to today via
+          two-way <code>EXCEPT ALL</code>; full refresh runs on 4 threads inside 4 GB;
+          <code>MLB_DUCKDB_THREADS=1</code> special-casing removed; PA counts reconcile to
+          StatsAPI.</span>
+        </div>
+      </li>
+      <li><span class="n">1</span>
+        <div>
+          <h4>Components</h4>
+          <p><code>agg_batter_swing_profile</code>, <code>agg_pitcher_arsenal</code>,
+          <code>agg_contact_quality</code>, <code>dim_bip_outcome</code> — all
+          empirical-Bayes shrunk, all carrying effective sample size, all <strong>dense over their
+          full cell grid</strong> (§5.6), arsenal carrying <strong>times-through-order</strong> (§4.5).</p>
+          <span class="gate">Gate — <code>sum(p)=1</code> per group passes on every component;
+          each beats its own league prior out-of-sample.</span>
+        </div>
+      </li>
+      <li><span class="n">2</span>
+        <div>
+          <h4>Composition</h4>
+          <p>Count-state chain as a 12-step DAG forward pass in SQL (§5.6, prototyped);
+          <code>fct_matchup_projection</code> — six outcome probabilities per (batter,
+          pitcher, state).</p>
+          <span class="gate">Gate — probabilities sum to 1; projected league-wide PA outcome
+          mix reproduces the observed mix within tolerance. <strong>Both met by the §5.6
+          prototype.</strong></span>
+        </div>
+      </li>
+      <li><span class="n">3</span>
+        <div>
+          <h4>Feedback loop <span class="tag ok">the real gate</span></h4>
+          <p><code>fct_matchup_prediction</code> (append-only, pre-registered),
+          <code>agg_model_calibration</code>, B0/B1/B2 baselines, reliability curves.
+          <strong>Validated league-wide (96,401 starter-faced PAs), not Orioles-only
+          (3,150)</strong> — §4.5.</p>
+          <span class="gate">Gate — beats B2 on log loss out-of-sample with a reported
+          confidence interval, <strong>or the finding is published as a negative
+          result</strong>.</span>
+        </div>
+      </li>
+      <li><span class="n">4</span>
+        <div>
+          <h4>Serving</h4>
+          <p>Pregame card generation off probables + lineups on the existing 2-minute tick,
+          one projection per lineup slot per time-through-order; Astro pages.
+          <strong>No intra-game re-projection</strong> (§4.5).</p>
+          <span class="gate">Gate — fail-closed on thin evidence. Show "insufficient sample",
+          never a fabricated number.</span>
+        </div>
+      </li>
+      <li><span class="n">5</span>
+        <div>
+          <h4>Enhancements</h4>
+          <p>Tunnelling and release similarity from the trajectory fields; sequencing; sprint
+          speed for the infield-hit split; the 2025 coordinate transform; live intra-game
+          projection <strong>scored as a separate population</strong> (§4.5).</p>
+          <span class="gate">Gate — each validated through the phase-3 loop before shipping.</span>
+        </div>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <p><strong>Phase 3 is the gate for the whole product, not a later refinement.</strong>
+      Build it before phase 4, and do not publish projections that have not been scored.</p>
+    </div>
+
+    <h3><span class="n">6.1</span>What gets materialised, and where it runs</h3>
+    <div class="callout">
+      <span class="lbl">Nothing moves away from DuckDB tables, dbt, or Dagster</span>
+      <p>The count-state DAG is the internal structure of <em>one model's SQL</em> — a Jinja
+      loop over twelve states inside a single dbt model — not a new execution engine and not
+      a replacement for dbt's model DAG. Every object below is an ordinary DuckDB table in
+      the <code>lake</code> schema, built by dbt and scheduled by Dagster, exactly like
+      <code>fct_called_pitch</code> and <code>dim_win_expectancy</code> are today.</p>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Object</th><th>Materialisation</th><th>Rebuilt</th></tr></thead>
+        <tbody>
+          <tr><td>the four component models</td><td>table, <strong>dense over the full cell grid</strong> (§5.6)</td><td>nightly, full refresh</td></tr>
+          <tr><td><code>fct_matchup_projection</code></td><td>table, scoped to scheduled matchups</td><td>in-window tick</td></tr>
+          <tr class="sel"><td><code>fct_matchup_prediction</code></td><td>table, <strong>append-only, never rewritten</strong></td><td>in-window tick</td></tr>
+          <tr><td><code>agg_model_calibration</code></td><td>table</td><td>nightly</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <ul>
+      <li><strong>Components follow <code>dim_win_expectancy</code>'s existing pattern</strong>
+      — full-aggregate models that cannot go incremental without a rewrite, so they are
+      excluded from the in-window tick and refreshed nightly. Rebuilding a component mid-game
+      while grading that game's plate appearances against it is the same genuinely-wrong
+      combination CLAUDE.md already documents for win expectancy.</li>
+      <li><strong>Projections are scoped by the schedule, not computed exhaustively.</strong>
+      The full league cross-product is affordable to materialise (293,181 matchups in ~19s,
+      §5.6), but serving needs only what is being played — 9 batters against a probable
+      starter per game. The full cross-product stays a phase-3 backtest artifact, chunked by
+      batter cohort.</li>
+      <li><strong><code>fct_matchup_prediction</code> is the one table that breaks the
+      pipeline's usual rules</strong>, deliberately: not <code>delete+insert</code>, not
+      <code>CREATE OR REPLACE</code>, and not re-derivable from bronze (§4.1). It is the only
+      object in this design that joins bronze as something that must actually be backed
+      up.</li>
+    </ul>
+
+    <h3><span class="n">6.2</span>Orioles-first scoping</h3>
+    <p>Train league-wide, publish Orioles-only. The 2026 Orioles are 28 batters and 31
+    pitchers; a full game card is 9 batters against one probable starter plus likely
+    relievers — a small enough surface to inspect by hand every day during validation. That
+    manual inspection is worth doing: the component models will have obvious failure modes
+    early, and 9 cards a day is a reviewable quantity.</p>
+  </section>
+
+  <!-- ─────────────── 7 ─────────────── -->
+  <section id="s7">
+    <h2><span class="n">7</span>Open questions</h2>
+    <div class="callout">
+      <span class="lbl">Settled since the first draft — kept because the reasoning matters</span>
+      <p><s>Analytic solve or Monte Carlo?</s> <strong>Neither is needed.</strong> The count
+      graph is a DAG, so it solves in a twelve-step forward pass with no iteration and no
+      solver (§3.2, §5.6).</p>
+      <p><s>Is a foul ball a self-transition or a modelled state?</s> <strong>Self-transition,
+      handled analytically</strong> — renormalise the other transitions by
+      <code>1/(1 - p_foul)</code> at two strikes. The prototype does this and reproduces the
+      league outcome mix, though its strikeout rate runs ~1.8pp high, so the approximation
+      still needs a calibration check in phase 1 rather than being assumed correct.</p>
+    </div>
+    <p class="lead">Still open:</p>
+    <ol>
+      <li><strong>Relievers.</strong> A pregame card can only project the starter. Project
+      likely relievers by leverage and recent usage, or stop at the starter? Recommendation:
+      starter only for v1 — bullpen-usage modelling is a separate project.</li>
+      <li><strong>Recency half-life</strong> for component estimates — fit through the
+      phase-3 loop, not assumed.</li>
+      <li><strong>Shrinkage strengths.</strong> The §5.6 prototype used fixed constants
+      (k=150 batter, k=200 pitcher) chosen to make it run, not to be right. Phase-1
+      parameters, fit through the phase-3 loop like the half-life.</li>
+      <li><strong>Publication.</strong> Phase 4 of the main build (R2/Pages) is still blocked
+      on Cloudflare credentials, so this ships locally until that clears. No new blocker, but
+      the same one.</li>
+    </ol>
+  </section>
+
+  </main>
+
+  <footer>
+    Orioles pitch-level pipeline · matchup scorecard design · 2026-09-13 ·
+    all figures measured against <code>/srv/mlb/warehouse.duckdb</code> and live source endpoints ·
+    source: <code>docs/matchup-scorecard.md</code>
+  </footer>
+
+</div>
+</body>
+</html>

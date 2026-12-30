@@ -1,0 +1,55 @@
+[project]
+name = "mlb-pipeline"
+version = "0.1.0"
+description = "Pitch-level MLB ingestion for the Orioles ball/strike pipeline"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "click>=8.1",
+    # Below 2: duckdb 2.0 removed fetchone() from relations, which ods.py
+    # calls after every table build, so an unpinned image build broke ODS.
+    "duckdb>=1.1,<2",
+    # A static ffmpeg for the card videos (livecards/video.py): burrow has
+    # none and no sudo to install one.
+    "imageio-ffmpeg>=0.5",
+    # Drives one headless Chrome per card video over DevTools (video.py).
+    "websockets>=12",
+    # Writes each post's text from the computed facts (livecards/writer.py).
+    "anthropic>=0.69",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+transform = [
+    "dbt-duckdb>=1.8",
+]
+orchestration = [
+    "dagster>=1.8",
+    "dagster-webserver>=1.8",
+]
+# Live matchup-card push. Pillow only crops the rendered PNG to the card;
+# without it cards still render, padded with whitespace. The renderer's
+# other dependency is Docker plus a Chromium image, which pip cannot
+# express - livecards.render.preflight() checks for it at start-up.
+cards = [
+    "pillow>=10.0",
+]
+
+[project.scripts]
+mlb-ingest = "mlb_pipeline.cli:cli"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# The Zone card is rendered from its own markup, so the template has
+# to travel with the package. burrow installs editable and reads it
+# from the tree either way, but a real install would ship a module
+# that renders nothing without this.
+[tool.setuptools.package-data]
+"mlb_pipeline.livecards" = ["templates/*.html"]

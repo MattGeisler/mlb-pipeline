@@ -1,0 +1,501 @@
+---
+import Base from "../layouts/Base.astro";
+---
+<Base title="Umpire Performance">
+  {/*
+    A day view, not a firehose. The per-game grain is one row per
+    (game_pk, umpire), which league-wide is ~4,700 rows across 2025-26 -
+    rendering them all produced a 240,000-node DOM that took seconds to
+    paint and gave a reader no entry point. A day is the unit people
+    actually think in ("how did the umps do last night") and it caps the
+    page at ~15 cards.
+  */}
+  <div class="daybar">
+    <div class="daybar-nav">
+      <button id="prev-day" class="daybtn" type="button" aria-label="Previous day with games">&lsaquo;</button>
+      <div class="daybar-date">
+        <input type="date" id="date" aria-label="Game date" />
+        <div id="day-label" class="daybar-label"></div>
+      </div>
+      <button id="next-day" class="daybtn" type="button" aria-label="Next day with games">&rsaquo;</button>
+    </div>
+    <div class="daybar-modes" role="group" aria-label="View">
+      <button type="button" class="modebtn is-active" data-view="date">By date</button>
+      <button type="button" class="modebtn" data-view="season">Whole season</button>
+    </div>
+  </div>
+
+  <div id="season-filters" class="filters" hidden>
+    <label for="season">Season</label>
+    <select id="season"><option value="">All</option></select>
+    <label for="sort">Sort by</label>
+    <select id="sort">
+      <option value="we_abs">Biggest impact</option>
+      <option value="accuracy_rate">Accuracy</option>
+      <option value="called_pitches">Called pitches</option>
+    </select>
+  </div>
+
+  <div id="day-summary" class="daysum" hidden></div>
+  <div id="status" class="loading">Loading…</div>
+  <div id="cards" class="card-grid" hidden></div>
+
+  <script>
+    import { compareNullable, formatRuns, formatWe } from "../lib/leaderboard";
+
+    type Miss = {
+      plate_x: number | null;
+      norm_z: number | null;
+      miscall_type: "ball_called_strike" | "strike_called_ball";
+      we_impact_batting: number | null;
+      is_abs_challenge: boolean;
+      was_overturned: boolean;
+    };
+
+    type Row = {
+      game_pk: number;
+      official_date: string;
+      game_year: number;
+      location_basis: string;
+      home_plate_umpire_id: number;
+      home_plate_umpire_name: string;
+      home_team_id: number;
+      home_team_name: string;
+      away_team_id: number;
+      away_team_name: string;
+      called_pitches: number;
+      correct_calls: number;
+      pitches_ball_called_strike: number;
+      pitches_strike_called_ball: number;
+      accuracy_rate: number;
+      we_graded_pitches: number;
+      we_impact_batting_total: number | null;
+      we_impact_home_total: number | null;
+      we_reliable_misses: number;
+      challenged_pitches: number;
+      overturned_pitches: number;
+      notable_misses: Miss[];
+    };
+
+    type CardRow = Omit<Row, "game_pk" | "home_team_id"> & {
+      key: string;
+      games_worked: number;
+      home_team_id: number | null;
+    };
+
+    const AVATAR_COLORS = ["#4c6ef5", "#12b886", "#f76707", "#7048e8", "#e64980", "#1c7ed6"];
+
+    // CLAUDE.md fact #3: a strike is any part of the ball touching the
+    // zone, so the grading boundary is 8.5" plate half-width + 1.45" ball
+    // radius. Same constant fct_called_pitch grades against, which means a
+    // dot sitting on this line is exactly the pitch that decides a close
+    // call.
+    const HALF_PLATE_FT = 0.829;
+    const VIEW_X = HALF_PLATE_FT * 1.7;
+    const VIEW_Z_MIN = -0.4;
+    const VIEW_Z_MAX = 1.4;
+
+    const mapX = (plateX: number) => ((plateX + VIEW_X) / (2 * VIEW_X)) * 100;
+    const mapZ = (normZ: number) => ((VIEW_Z_MAX - normZ) / (VIEW_Z_MAX - VIEW_Z_MIN)) * 100;
+
+    let rows: Row[] = [];
+    let dates: string[] = [];
+    let activeDate = "";
+    let viewMode: "date" | "season" = "date";
+
+    // League mean accuracy per location_basis, for the "vs avg" chip. Per
+    // basis and never blended - CLAUDE.md fact #2: a front_plate rate and
+    // a mid_plate rate are two different measurements, so comparing a 2026
+    // game against a pooled 2025+2026 average would be meaningless.
+    const leagueAvg = new Map<string, number>();
+
+    const escapeHtml = (s: string) =>
+      s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+    function initials(name: string): string {
+      const parts = name.trim().split(/\s+/);
+      const last = parts.length > 1 ? parts[parts.length - 1][0] ?? "" : "";
+      return ((parts[0]?.[0] ?? "") + last).toUpperCase();
+    }
+    const avatarColor = (id: number) => AVATAR_COLORS[Math.abs(id) % AVATAR_COLORS.length];
+
+    // These are plain YYYY-MM-DD game dates, not instants. `new Date(iso)`
+    // would read them as UTC midnight and render as the previous day for
+    // anyone west of Greenwich, so build from parts in local time.
+    function parseDay(iso: string): Date {
+      const [y, m, d] = iso.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+    const longDate = (iso: string) =>
+      parseDay(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    const cardDate = (iso: string) =>
+      parseDay(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+    // location_basis is an internal name for which coordinate system the
+    // locations were measured in, but it maps exactly onto the ABS
+    // boundary (CLAUDE.md fact #2: 2026+ is mid-plate with an ABS-derived
+    // zone, <=2025 is front-of-plate with a stringer-set one), so the
+    // reader-facing label can say the thing they care about. The tooltip
+    // keeps the real explanation rather than dropping it.
+    function eraChip(basis: string): string {
+      const isAbs = basis === "mid_plate";
+      const title = isAbs
+        ? "2026+: locations measured at the middle of the plate, zone derived from batter height by ABS. Not comparable with earlier seasons."
+        : "Through 2025: locations measured at the front of the plate, zone set by a human stringer. Not comparable with 2026+.";
+      return `<span class="chip-era" title="${title}">${isAbs ? "ABS era" : "pre-ABS"}</span>`;
+    }
+
+    // The zone plot is the card's evidence: a fixed strike-zone rectangle
+    // with one dot per miscalled pitch. Vertical position is normalized
+    // (0 = bottom of that batter's zone, 1 = top) because sz_top/sz_bot
+    // vary with batter height and one card mixes every batter in the game
+    // - see agg_umpire_game_correctness's header. Colour says which way
+    // the call went; a ring marks an ABS challenge, gold when it was
+    // actually overturned (CLAUDE.md fact #13: the challenge flag alone
+    // doesn't tell you the outcome).
+    function renderStrikeZone(misses: Miss[]): string {
+      const zx1 = mapX(-HALF_PLATE_FT);
+      const zx2 = mapX(HALF_PLATE_FT);
+      const zy1 = mapZ(1);
+      const zy2 = mapZ(0);
+
+      const dots = misses
+        .filter((m) => m.plate_x !== null && m.norm_z !== null)
+        .map((m) => {
+          const isLostStrike = m.miscall_type === "strike_called_ball";
+          const ring = m.was_overturned ? "miss-ring-overturned" : m.is_abs_challenge ? "miss-ring-challenged" : "";
+          const label = isLostStrike ? "Strike called a ball" : "Ball called a strike";
+          const impact = m.we_impact_batting !== null ? ` · ${formatWe(m.we_impact_batting)}` : "";
+          const review = m.was_overturned ? " · overturned on review" : m.is_abs_challenge ? " · challenged, upheld" : "";
+          return `<circle class="miss-dot ${ring}" cx="${mapX(m.plate_x!).toFixed(1)}" cy="${mapZ(m.norm_z!).toFixed(1)}" r="4" fill="${isLostStrike ? "var(--accent)" : "var(--bad)"}"><title>${label}${impact}${review}</title></circle>`;
+        })
+        .join("");
+
+      return `<svg viewBox="0 0 100 100" role="img" aria-label="Miscalled pitch locations relative to the strike zone">
+        <rect class="zone-rect" x="${zx1.toFixed(1)}" y="${zy1.toFixed(1)}" width="${(zx2 - zx1).toFixed(1)}" height="${(zy2 - zy1).toFixed(1)}" />
+        ${dots}
+      </svg>`;
+    }
+
+    function toGameRows(src: Row[]): CardRow[] {
+      return src.map((r) => ({ ...r, key: `${r.game_pk}-${r.home_plate_umpire_id}`, games_worked: 1 }));
+    }
+
+    // Grouped by (game_year, location_basis, umpire) - the same grain
+    // agg_umpire_correctness uses, so a season card never blends across
+    // the coordinate-system boundary even with the season filter on All.
+    function toSeasonRows(src: Row[]): CardRow[] {
+      const groups = new Map<string, CardRow>();
+      for (const r of src) {
+        const key = `${r.game_year}|${r.location_basis}|${r.home_plate_umpire_id}`;
+        let g = groups.get(key);
+        if (!g) {
+          g = {
+            ...r,
+            key,
+            games_worked: 0,
+            home_team_id: null,
+            called_pitches: 0,
+            correct_calls: 0,
+            pitches_ball_called_strike: 0,
+            pitches_strike_called_ball: 0,
+            accuracy_rate: 0,
+            we_graded_pitches: 0,
+            we_impact_batting_total: null,
+            // Summing a home-signed figure across games with a different
+            // home club each time is meaningless - season cards fall back
+            // to the hitters/pitchers frame.
+            we_impact_home_total: null,
+            we_reliable_misses: 0,
+            challenged_pitches: 0,
+            overturned_pitches: 0,
+            notable_misses: [],
+          };
+          groups.set(key, g);
+        }
+        g.games_worked += 1;
+        g.called_pitches += r.called_pitches;
+        g.correct_calls += r.correct_calls;
+        g.pitches_ball_called_strike += r.pitches_ball_called_strike;
+        g.pitches_strike_called_ball += r.pitches_strike_called_ball;
+        g.we_graded_pitches += r.we_graded_pitches;
+        g.we_reliable_misses += r.we_reliable_misses;
+        g.challenged_pitches += r.challenged_pitches;
+        g.overturned_pitches += r.overturned_pitches;
+        // Same never-coalesce-to-0 rule as the gold tables - a season with
+        // zero graded pitches stays null ("not computed"), not a
+        // misleadingly precise 0.
+        if (r.we_impact_batting_total !== null) {
+          g.we_impact_batting_total = (g.we_impact_batting_total ?? 0) + r.we_impact_batting_total;
+        }
+        g.notable_misses.push(...r.notable_misses);
+      }
+      for (const g of groups.values()) {
+        g.accuracy_rate = g.called_pitches > 0 ? g.correct_calls / g.called_pitches : 0;
+        // Re-cap after merging each game's already-capped list, keeping the
+        // most consequential - a season of dots would otherwise be an
+        // unreadable smear and a large DOM for no extra information.
+        g.notable_misses = g.notable_misses
+          .sort((a, b) => Math.abs(b.we_impact_batting ?? 0) - Math.abs(a.we_impact_batting ?? 0))
+          .slice(0, 60);
+      }
+      return [...groups.values()];
+    }
+
+    function card(r: CardRow): string {
+      const missed = r.called_pitches - r.correct_calls;
+      const avg = leagueAvg.get(r.location_basis);
+
+      // "vs avg" is the single most useful piece of context here - 93%
+      // means nothing on its own, and the league mean sits at 92.8-93.8%
+      // depending on era, so raw rates all look alike until differenced.
+      //
+      // The headline number takes its colour from the SAME comparison,
+      // not from rateClass's absolute cutoffs. Those cutoffs (>=94% good,
+      // >=90% warn) predate the league-wide backfill and now sit either
+      // side of the actual league mean, so a 93.5% game rendered as an
+      // orange "warn" number directly beside a green "+0.7 vs avg" chip -
+      // two contradictory verdicts on one stat. One comparison, one
+      // colour.
+      let deltaChip = "";
+      let tone = "par";
+      if (avg !== undefined) {
+        const d = (r.accuracy_rate - avg) * 100;
+        tone = d >= 0.5 ? "above" : d <= -0.5 ? "below" : "par";
+        deltaChip = `<span class="chip chip-${tone}" title="League average for this coordinate system is ${(avg * 100).toFixed(1)}%">${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} vs avg</span>`;
+      }
+
+      // Per game, the impact is attributed to a CLUB: win expectancy is
+      // zero-sum between the two, and every pitch knows who was batting,
+      // so we_impact_home_total re-signs the whole game onto the home
+      // side (positive = helped home, negative = helped away). A season
+      // card can't do that - "home team" is a different club every game -
+      // so it falls back to we_impact_batting_total, which only ever
+      // supported the hitters/pitchers reading.
+      const isGame = r.home_team_id !== null;
+      const we = isGame ? r.we_impact_home_total : r.we_impact_batting_total;
+      const favoured = isGame
+        ? (we ?? 0) > 0
+          ? escapeHtml(r.home_team_name)
+          : escapeHtml(r.away_team_name)
+        : (we ?? 0) > 0
+          ? "hitters"
+          : "pitchers";
+
+      let impact: string;
+      if (we === null || r.we_reliable_misses === 0) {
+        impact = `<span class="gc-impact-val is-empty" title="No missed call here had enough historical evidence behind its win-expectancy lookup to be graded">not graded</span>`;
+      } else if (Math.abs(we * 100) < 0.05) {
+        impact = `<span class="gc-impact-val is-flat">no net effect</span>`;
+      } else {
+        // Runs is win-expectancy converted at ~10 runs per win, the
+        // standard sabermetric rule of thumb - an approximation, always
+        // shown with the "≈" formatRuns puts on it, never presented as a
+        // measured run total.
+        // Colour: red/blue already mean "ball called strike" and "strike
+        // called ball" on the zone plot above, i.e. helped pitcher vs
+        // helped batter. A team-framed value reusing those two colours
+        // would be a second, conflicting meaning for the same palette -
+        // and neither club benefiting is "good" or "bad" anyway - so the
+        // per-game value stays neutral and only the season card, whose
+        // framing genuinely matches the dots, keeps the colour.
+        const valueClass = isGame ? "is-team" : `we-value-${we > 0 ? "pos" : "neg"}`;
+        impact =
+          `<span class="gc-impact-val ${valueClass}">${formatWe(we).replace(/^[+−]/, "")} toward ${favoured}</span>` +
+          `<span class="gc-impact-sub">${formatRuns(we).replace(/^≈[+−]/, "≈")} · graded on ${r.we_reliable_misses} of ${missed} missed call${missed === 1 ? "" : "s"}</span>`;
+      }
+
+      const matchup =
+        r.home_team_id !== null
+          ? `<div class="gc-teams">
+               <img class="logo" src="https://www.mlbstatic.com/team-logos/${r.away_team_id}.svg" alt="" loading="lazy" />
+               <span class="gc-team">${escapeHtml(r.away_team_name)}</span>
+               <span class="gc-at">@</span>
+               <img class="logo" src="https://www.mlbstatic.com/team-logos/${r.home_team_id}.svg" alt="" loading="lazy" />
+               <span class="gc-team">${escapeHtml(r.home_team_name)}</span>
+             </div>`
+          : `<div class="gc-teams gc-teams-season">${r.games_worked} game${r.games_worked === 1 ? "" : "s"} · ${r.game_year}</div>`;
+
+      // Challenges only exist in the ABS era; a pre-2026 card showing
+      // "0 challenged" is noise, so the row is omitted rather than empty.
+      const review =
+        r.challenged_pitches > 0
+          ? `<span class="gc-review${r.overturned_pitches > 0 ? " has-overturn" : ""}">${r.challenged_pitches} challenged${r.overturned_pitches > 0 ? ` · ${r.overturned_pitches} overturned` : ""}</span>`
+          : "";
+
+      return `
+      <article class="gcard">
+        <header class="gc-head">
+          ${matchup}
+        </header>
+
+        <div class="gc-ump">
+          <span class="avatar" style="background:${avatarColor(r.home_plate_umpire_id)}">${initials(r.home_plate_umpire_name)}</span>
+          <strong>${escapeHtml(r.home_plate_umpire_name)}</strong>
+        </div>
+
+        <div class="gc-hero">
+          <span class="gc-rate gc-rate-${tone}">${(r.accuracy_rate * 100).toFixed(1)}%</span>
+          <span class="gc-rate-lbl">calls correct</span>
+          ${deltaChip}
+        </div>
+
+        <div class="gc-zone">${renderStrikeZone(r.notable_misses)}</div>
+
+        <ul class="gc-key">
+          <li><i class="dot dot-neg"></i>${r.pitches_ball_called_strike} ball${r.pitches_ball_called_strike === 1 ? "" : "s"} called strikes</li>
+          <li><i class="dot dot-pos"></i>${r.pitches_strike_called_ball} strike${r.pitches_strike_called_ball === 1 ? "" : "s"} called balls</li>
+          <li class="gc-key-total">${missed.toLocaleString()} missed of ${r.called_pitches.toLocaleString()} taken</li>
+        </ul>
+
+        <div class="gc-impact" title="Sum of the win-probability swing of every graded missed call, from the perspective of whichever team was batting at the time. Not attributable to one club.">
+          <span class="gc-impact-lbl">Missed calls swung</span>
+          ${impact}
+        </div>
+
+        <footer class="gc-foot">
+          <span class="gc-when">${r.home_team_id !== null ? cardDate(r.official_date) : `${r.game_year} season`}</span>
+          ${eraChip(r.location_basis)}
+          ${review}
+        </footer>
+      </article>`;
+    }
+
+    function renderDaySummary(dayRows: Row[]): void {
+      const el = document.getElementById("day-summary")!;
+      if (viewMode !== "date") {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      if (dayRows.length === 0) {
+        el.innerHTML = `<div class="daysum-empty">No games on this date.</div>`;
+        return;
+      }
+      const called = dayRows.reduce((n, r) => n + r.called_pitches, 0);
+      const correct = dayRows.reduce((n, r) => n + r.correct_calls, 0);
+      // Same club framing as the cards below it - the strip saying
+      // "toward hitters" while every card underneath named a team was
+      // two different answers to the same question.
+      const biggest = dayRows
+        .filter((r) => r.we_impact_home_total !== null && r.we_reliable_misses > 0)
+        .sort((a, b) => Math.abs(b.we_impact_home_total!) - Math.abs(a.we_impact_home_total!))[0];
+
+      el.innerHTML = `
+        <div class="daysum-stat"><b>${dayRows.length}</b><span>game${dayRows.length === 1 ? "" : "s"}</span></div>
+        <div class="daysum-stat"><b>${((correct / called) * 100).toFixed(1)}%</b><span>calls correct</span></div>
+        <div class="daysum-stat"><b>${(called - correct).toLocaleString()}</b><span>missed of ${called.toLocaleString()}</span></div>
+        ${
+          biggest
+            ? `<div class="daysum-stat daysum-wide"><b>${formatWe(biggest.we_impact_home_total!).replace(/^[+−]/, "")} toward ${escapeHtml(biggest.we_impact_home_total! > 0 ? biggest.home_team_name : biggest.away_team_name)}</b><span>biggest swing — ${escapeHtml(biggest.home_plate_umpire_name)}</span></div>`
+            : ""
+        }`;
+    }
+
+    function render(): void {
+      const cardsEl = document.getElementById("cards")!;
+      document.getElementById("season-filters")!.hidden = viewMode !== "season";
+      (document.querySelector(".daybar-nav") as HTMLElement).hidden = viewMode !== "date";
+
+      let cardRows: CardRow[];
+      if (viewMode === "date") {
+        const dayRows = rows.filter((r) => r.official_date === activeDate);
+        renderDaySummary(dayRows);
+        // Biggest impact first: on a given night the card worth reading is
+        // the one where the misses mattered, not the alphabetically first.
+        cardRows = toGameRows(dayRows).sort(
+          (a, b) => Math.abs(b.we_impact_batting_total ?? 0) - Math.abs(a.we_impact_batting_total ?? 0)
+        );
+      } else {
+        renderDaySummary([]);
+        const season = (document.getElementById("season") as HTMLSelectElement).value;
+        const sortKey = (document.getElementById("sort") as HTMLSelectElement).value;
+        cardRows = toSeasonRows(rows.filter((r) => !season || String(r.game_year) === season));
+        cardRows.sort((a, b) =>
+          sortKey === "we_abs"
+            ? Math.abs(b.we_impact_batting_total ?? 0) - Math.abs(a.we_impact_batting_total ?? 0)
+            : compareNullable(a[sortKey as keyof CardRow], b[sortKey as keyof CardRow], -1)
+        );
+      }
+
+      cardsEl.hidden = false;
+      cardsEl.innerHTML = cardRows.map(card).join("");
+      document.getElementById("status")!.hidden = true;
+    }
+
+    function setDate(iso: string): void {
+      activeDate = iso;
+      (document.getElementById("date") as HTMLInputElement).value = iso;
+      document.getElementById("day-label")!.textContent = longDate(iso);
+      const i = dates.indexOf(iso);
+      (document.getElementById("prev-day") as HTMLButtonElement).disabled = i <= 0;
+      (document.getElementById("next-day") as HTMLButtonElement).disabled = i < 0 || i >= dates.length - 1;
+      render();
+    }
+
+    // Step to the next/previous date that actually has games rather than
+    // ±1 calendar day - off-days and the All-Star break would otherwise
+    // dump the reader on an empty page and make them click through it.
+    function step(dir: 1 | -1): void {
+      const next = dates[dates.indexOf(activeDate) + dir];
+      if (next) setDate(next);
+    }
+
+    function init(): void {
+      dates = [...new Set(rows.map((r) => r.official_date))].sort();
+      const dateInput = document.getElementById("date") as HTMLInputElement;
+      dateInput.min = dates[0];
+      dateInput.max = dates[dates.length - 1];
+
+      for (const basis of new Set(rows.map((r) => r.location_basis))) {
+        const g = rows.filter((r) => r.location_basis === basis);
+        leagueAvg.set(
+          basis,
+          g.reduce((n, r) => n + r.correct_calls, 0) / g.reduce((n, r) => n + r.called_pitches, 0)
+        );
+      }
+
+      const seasonSel = document.getElementById("season") as HTMLSelectElement;
+      for (const s of [...new Set(rows.map((r) => r.game_year))].sort())
+        seasonSel.insertAdjacentHTML("beforeend", `<option value="${s}">${s}</option>`);
+
+      document.getElementById("prev-day")!.addEventListener("click", () => step(-1));
+      document.getElementById("next-day")!.addEventListener("click", () => step(1));
+      dateInput.addEventListener("change", () => {
+        // Snap to the nearest date on or before the pick that has games,
+        // so landing on an off-day still shows something.
+        const picked = dateInput.value;
+        if (!picked) return;
+        const snapped = dates.includes(picked)
+          ? picked
+          : [...dates].reverse().find((d) => d < picked) ?? dates[0];
+        setDate(snapped);
+      });
+      seasonSel.addEventListener("change", render);
+      document.getElementById("sort")!.addEventListener("change", render);
+      for (const btn of document.querySelectorAll<HTMLButtonElement>(".modebtn")) {
+        btn.addEventListener("click", () => {
+          for (const b of document.querySelectorAll(".modebtn")) b.classList.remove("is-active");
+          btn.classList.add("is-active");
+          viewMode = btn.dataset.view as "date" | "season";
+          render();
+        });
+      }
+
+      setDate(dates[dates.length - 1]);
+    }
+
+    fetch("/data/agg_umpire_game_correctness.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+        return r.json();
+      })
+      .then((data: Row[]) => {
+        rows = data;
+        init();
+      })
+      .catch((err) => {
+        document.getElementById("status")!.textContent = `Couldn't load data: ${err.message}`;
+      });
+  </script>
+</Base>

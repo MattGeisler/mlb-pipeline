@@ -1,0 +1,85 @@
+version: 2
+
+models:
+  - name: stg_pitch
+    description: >
+      Typed, deduped pitch grain. One row per physical pitch; pitch-timer
+      violation pseudo-pitches are excluded (see model header).
+    columns:
+      - name: game_pk
+        description: MLB game identifier. Never key on game_date — doubleheaders share a date.
+        tests:
+          - not_null
+
+      - name: at_bat_number
+        tests:
+          - not_null
+
+      - name: pitch_number
+        description: Pitch number within the at-bat. Always populated — violations are filtered out upstream.
+        tests:
+          - not_null
+
+      - name: official_date
+        description: >
+          From a join to statsapi_schedule_game, not from savant_gf_pitch
+          itself (which only carries a season year, no calendar date).
+          not_null here means the join actually resolved for every pitch.
+        tests:
+          - not_null
+
+      - name: location_basis
+        description: 'front_plate (<=2025) or mid_plate (2026+, ABS). Never mix within a gold aggregate.'
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['front_plate', 'mid_plate']
+
+      - name: pitch_type
+        description: 0.7-0.8% genuinely missing per data-sources.md (unclassified pitches). Warn, not error.
+        tests:
+          - not_null:
+              config:
+                severity: warn
+
+      - name: stand
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['L', 'R']
+
+      - name: p_throws
+        description: >
+          S = switch pitcher (ambidextrous) - genuinely rare but real,
+          found live at league-wide scale (11/570k+ pitches) after the
+          2025+2026 backfill; the original 4-game test sample never had
+          a chance to surface it.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['L', 'R', 'S']
+
+      - name: pre_score_batting
+        description: >
+          Score for the batting team entering this pitch. Null when
+          stg_play_result hasn't landed for this game yet (feed/live is a
+          separate ingest path from Savant /gf) - never coalesced to 0,
+          see model header. Warn-level: expected to be null while a game's
+          feed/live pull is still catching up.
+        tests:
+          - not_null:
+              config:
+                severity: warn
+
+      - name: launch_speed
+        description: >
+          Null unless the ball was put in play — structural per
+          CLAUDE.md fact #5, not a defect. The conditional not_null below
+          checks the inverse: when pitch_call says the ball WAS put in
+          play, launch_speed should be there.
+        tests:
+          - not_null:
+              config:
+                severity: warn
+                where: "pitch_call = 'hit_into_play'"

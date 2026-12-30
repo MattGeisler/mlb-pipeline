@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matchup Card Pipeline</title>
+<meta name="description" content="A pitch-level MLB pipeline running on a home server: every called pitch graded, every at-bat previewed before the first pitch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --ground:#F4F2EC; --surface:#FFFFFF; --sunken:#EBE8E0;
+  --ink:#141A22; --ink-2:#3A434F; --muted:#6C7480; --rule:#DCD8CE;
+  --night:#0E141C; --night-2:#16202C; --night-ink:#EEF1F4; --night-muted:#8C99A8; --night-rule:#26323F;
+  --hot:#D2553A; --cold:#3E6FB8; --grass:#3F8F4E; --chalk:#F7F3E8; --gold:#D79A2B;
+  --ok:#3F8F4E; --fail:#D2553A;
+  --display:'Archivo',system-ui,sans-serif;
+  --sans:'IBM Plex Sans',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#0B1016; --surface:#121921; --sunken:#0F151C;
+    --ink:#EAEEF2; --ink-2:#B6C0CB; --muted:#7F8B98; --rule:#222C37;
+    --hot:#E8735A; --cold:#6E9BDB; --grass:#5DB06C; --ok:#5DB06C; --fail:#E8735A;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0B1016; --surface:#121921; --sunken:#0F151C;
+  --ink:#EAEEF2; --ink-2:#B6C0CB; --muted:#7F8B98; --rule:#222C37;
+  --hot:#E8735A; --cold:#6E9BDB; --grass:#5DB06C; --ok:#5DB06C; --fail:#E8735A;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{max-width:100%;height:auto;display:block}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+@media(min-width:720px){.wrap{padding:0 32px}}
+.mono{font-family:var(--mono)}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+
+/* ── hero ── */
+.hero{background:var(--night);color:var(--night-ink);position:relative;overflow:hidden;min-height:92vh;display:flex;flex-direction:column}
+.hero::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(ellipse 60% 50% at 78% 18%,rgba(255,236,190,.16),transparent 70%),
+  radial-gradient(ellipse 50% 40% at 15% 10%,rgba(255,236,190,.09),transparent 70%),
+  linear-gradient(transparent 60%,rgba(63,143,78,.10));pointer-events:none}
+.scorebar{position:relative;display:flex;justify-content:space-between;gap:16px;align-items:center;padding:18px 0;border-bottom:1px solid var(--night-rule);font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--night-muted)}
+.scorebar .live{display:inline-flex;align-items:center;gap:8px;color:var(--night-ink)}
+.scorebar .live i{width:8px;height:8px;border-radius:50%;background:var(--hot);box-shadow:0 0 0 0 rgba(232,115,90,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(232,115,90,0)}100%{box-shadow:0 0 0 0 rgba(232,115,90,0)}}
+.scorebar nav{display:none;gap:22px}
+.scorebar nav a{text-decoration:none;color:var(--night-muted)}
+.scorebar nav a:hover{color:var(--night-ink)}
+@media(min-width:900px){.scorebar nav{display:flex}}
+.hero-grid{position:relative;flex:1;display:grid;gap:32px;align-items:center;padding-top:48px;padding-bottom:56px}
+@media(min-width:960px){.hero-grid{grid-template-columns:1.15fr .85fr;gap:56px}}
+.hero h1{font-family:var(--display);font-weight:900;font-stretch:88%;font-size:clamp(46px,8.4vw,112px);line-height:.9;letter-spacing:-.035em;margin:18px 0 0;text-wrap:balance}
+.hero h1 em{font-style:normal;color:var(--gold)}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);color:#C3CCD6;max-width:52ch;margin:26px 0 0}
+.hero-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--night-rule);border:1px solid var(--night-rule);border-radius:14px;overflow:hidden;margin-top:36px;max-width:620px}
+@media(min-width:620px){.hero-stats{grid-template-columns:repeat(4,1fr)}}
+.hero-stats div{background:var(--night);padding:16px 16px 14px}
+.hero-stats b{display:block;font-family:var(--display);font-weight:800;font-stretch:95%;font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.hero-stats span{font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--night-muted)}
+.zone-wrap{position:relative;max-width:440px;width:100%;justify-self:center}
+.zone-wrap svg{width:100%;height:auto;overflow:visible}
+.zone-cap{font-family:var(--mono);font-size:11px;color:var(--night-muted);letter-spacing:.08em;text-align:center;margin-top:8px}
+.trail{fill:none;stroke-linecap:round;stroke-width:7}
+.trail-case{fill:none;stroke-linecap:round;stroke-width:11;stroke:#0E141C}
+.scroll-hint{position:relative;text-align:center;padding-bottom:22px;font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--night-muted)}
+
+/* ── sections ── */
+section{padding:88px 0;border-bottom:1px solid var(--rule)}
+.sec-head{display:grid;gap:14px;margin-bottom:44px}
+@media(min-width:900px){.sec-head{grid-template-columns:200px 1fr;gap:40px}}
+.sec-num{font-family:var(--display);font-weight:900;font-size:64px;line-height:.8;color:transparent;-webkit-text-stroke:1.5px var(--ink-2);opacity:.55}
+h2{font-family:var(--display);font-weight:850;font-stretch:92%;font-size:clamp(32px,4.4vw,56px);line-height:1;letter-spacing:-.03em;margin:8px 0 0;text-wrap:balance}
+.sec-head p{color:var(--ink-2);max-width:64ch;margin:16px 0 0;font-size:18px}
+h3{font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:-.01em;margin:0 0 6px}
+.prose p{max-width:66ch;color:var(--ink-2)}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:16px;padding:24px}
+.grid-2{display:grid;gap:20px}
+@media(min-width:880px){.grid-2{grid-template-columns:1fr 1fr}}
+.grid-3{display:grid;gap:20px}
+@media(min-width:880px){.grid-3{grid-template-columns:repeat(3,1fr)}}
+.note{font-family:var(--mono);font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+code{font-family:var(--mono);font-size:.88em;background:var(--sunken);padding:1px 6px;border-radius:5px}
+
+/* goal: two products */
+.goal{display:grid;gap:20px}
+@media(min-width:880px){.goal{grid-template-columns:1fr 1fr}}
+.goal .card{padding:30px;position:relative;overflow:hidden}
+.goal .tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;padding:4px 10px;border-radius:99px;background:var(--sunken);color:var(--ink-2)}
+.goal .big{font-family:var(--display);font-weight:900;font-stretch:90%;font-size:clamp(40px,5vw,64px);letter-spacing:-.03em;line-height:1;margin:22px 0 4px;font-variant-numeric:tabular-nums}
+.goal .big small{font-size:.42em;font-weight:700;letter-spacing:0;color:var(--muted)}
+
+/* pipeline flow */
+.flow{display:grid;gap:14px;position:relative}
+@media(min-width:1000px){.flow{grid-template-columns:repeat(5,1fr);gap:0}}
+.stage{position:relative;background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px 16px 16px}
+@media(min-width:1000px){.stage{margin:0 10px}.stage:first-child{margin-left:0}.stage:last-child{margin-right:0}}
+.stage .lyr{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.stage h3{font-size:20px;margin:6px 0 8px}
+.stage ul{list-style:none;margin:0;padding:0;font-family:var(--mono);font-size:12.5px;color:var(--ink-2);line-height:1.75}
+.stage .stat{margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule);font-family:var(--display);font-weight:800;font-size:24px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stage .stat span{display:block;font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.04em;color:var(--muted)}
+.stage::after{content:"";position:absolute;background:repeating-linear-gradient(var(--dir,90deg),var(--gold) 0 6px,transparent 6px 12px);background-size:var(--bs,24px 2px);animation:flow 0.9s linear infinite}
+.stage:last-child::after{display:none}
+@media(max-width:999px){.stage::after{--dir:180deg;--bs:2px 24px;left:28px;bottom:-15px;width:2px;height:14px;animation-name:flowv}}
+@media(min-width:1000px){.stage::after{right:-21px;top:50%;width:22px;height:2px}}
+@keyframes flow{to{background-position:24px 0}}
+@keyframes flowv{to{background-position:0 24px}}
+.outs{display:grid;gap:14px;margin-top:22px}
+@media(min-width:880px){.outs{grid-template-columns:1fr 2fr}}
+.outs .card{display:flex;gap:16px;align-items:flex-start}
+.outs .ico{flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--sunken);font-family:var(--mono);font-weight:600}
+
+/* two halves */
+.halves{display:grid;gap:20px}
+@media(min-width:880px){.halves{grid-template-columns:1fr 1fr}}
+.half{border-radius:18px;padding:28px;border:1px solid var(--rule);background:var(--surface)}
+.half.night{background:var(--night);color:var(--night-ink);border-color:var(--night-rule)}
+.half.night p,.half.night li{color:#C3CCD6}
+.half ol{margin:16px 0 0;padding:0;list-style:none;counter-reset:s}
+.half li{counter-increment:s;position:relative;padding:10px 0 10px 40px;border-top:1px solid var(--rule);font-size:15.5px}
+.half.night li{border-color:var(--night-rule)}
+.half li::before{content:counter(s,decimal-leading-zero);position:absolute;left:0;top:11px;font-family:var(--mono);font-size:12px;color:var(--gold)}
+.half li b{color:inherit}
+.half.night li b{color:var(--night-ink)}
+
+/* metrics */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:22px}
+@media(min-width:880px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--rule);border-radius:14px;padding:18px}
+.kpi b{display:block;font-family:var(--display);font-weight:850;font-stretch:92%;font-size:clamp(30px,3.6vw,44px);letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.kpi span{font-family:var(--mono);font-size:11.5px;color:var(--muted);letter-spacing:.03em}
+.kpi .good{color:var(--ok)}
+.chart{width:100%;height:auto;display:block}
+.chart text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.chart .grid line{stroke:var(--rule)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tip{position:fixed;pointer-events:none;z-index:9;background:var(--night);color:var(--night-ink);font-family:var(--mono);font-size:12px;padding:8px 10px;border-radius:8px;opacity:0;transition:opacity .12s;max-width:240px;line-height:1.45}
+.callout{border-left:3px solid var(--hot);padding:4px 0 4px 16px;margin-top:22px;color:var(--ink-2);max-width:72ch}
+.callout b{color:var(--ink)}
+
+/* card showcase */
+.showcase{display:grid;gap:28px;align-items:center}
+@media(min-width:1000px){.showcase{grid-template-columns:1.4fr 1fr}}
+.shot{border-radius:14px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(14,20,28,.45),0 0 0 1px var(--rule);transform:perspective(1400px) rotateY(-4deg) rotateX(2deg);transition:transform .6s}
+.shot:hover{transform:none}
+.anatomy{list-style:none;margin:0;padding:0}
+.anatomy li{display:grid;grid-template-columns:34px 1fr;gap:10px;padding:12px 0;border-top:1px solid var(--rule)}
+.anatomy li span{font-family:var(--mono);font-size:12px;color:var(--hot);padding-top:3px}
+.anatomy b{display:block;font-family:var(--display);font-size:17px}
+.anatomy p{margin:2px 0 0;font-size:15px;color:var(--ink-2)}
+
+/* latency race */
+.race{margin-top:26px}
+.lane+.lane .goalline::after{display:none}
+.lane{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center;margin:14px 0}
+.lane .lbl{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.track{position:relative;height:38px;background:var(--sunken);border-radius:10px}
+.bar{position:absolute;left:0;top:0;bottom:0;width:0;min-width:56px;border-radius:10px;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;font-family:var(--mono);font-size:13px;font-weight:600;color:#fff;transition:width 1.6s cubic-bezier(.2,.8,.2,1)}
+.goalline{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.goalline::after{content:"10s goal";position:absolute;top:-18px;left:-22px;font-family:var(--mono);font-size:10.5px;color:var(--ink-2);white-space:nowrap}
+
+/* stack bars */
+.stack{display:flex;height:44px;border-radius:10px;overflow:hidden;margin:14px 0 8px}
+.stack div{display:flex;align-items:center;padding:0 10px;color:#fff;font-family:var(--mono);font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden}
+
+/* honesty */
+.versus{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:end;margin-top:6px}
+.versus div{text-align:center}
+.versus b{display:block;font-family:var(--display);font-weight:900;font-size:clamp(30px,4vw,48px);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.versus span{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.versus .vs{font-family:var(--display);font-weight:900;font-size:22px;color:var(--muted);padding-bottom:22px}
+.hazards{list-style:none;padding:0;margin:0}
+.hazards li{padding:12px 0;border-top:1px solid var(--rule);font-size:15.5px;color:var(--ink-2)}
+.hazards b{color:var(--ink)}
+.pill{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:99px;margin-right:6px;vertical-align:1px}
+.pill.fixed{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.pill.open{background:color-mix(in srgb,var(--hot) 18%,transparent);color:var(--hot)}
+
+/* timeline */
+.tl{position:relative;margin:0;padding:0;list-style:none}
+.tl::before{content:"";position:absolute;left:84px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--gold),var(--hot))}
+.tl li{position:relative;display:grid;grid-template-columns:70px 1fr;gap:34px;padding:12px 0}
+.tl time{font-family:var(--mono);font-size:12.5px;color:var(--muted);text-align:right;padding-top:2px}
+.tl li::before{content:"";position:absolute;left:79px;top:19px;width:12px;height:12px;border-radius:50%;background:var(--ground);border:2px solid var(--gold)}
+.tl li.big::before{background:var(--gold)}
+.tl b{font-family:var(--display);font-size:17px}
+.tl p{margin:2px 0 0;color:var(--ink-2);font-size:15.5px;max-width:70ch}
+
+footer{background:var(--night);color:var(--night-muted);padding:56px 0;font-size:14px}
+footer a{color:var(--night-ink)}
+footer .row{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between}
+
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .8s,transform .8s}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}.shot{transform:none}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="scorebar">
+      <span class="live"><i></i>Live on burrow · updated 3 Oct 2026</span>
+      <nav>
+        <a href="#goal">Goal</a><a href="#pipeline">Pipeline</a><a href="#performance">Performance</a><a href="#cards">Cards</a><a href="#honest">Honest scoreboard</a><a href="#history">History</a>
+      </nav>
+    </div>
+  </div>
+  <div class="wrap hero-grid">
+    <div>
+      <div class="kicker" style="color:var(--night-muted)">A baseball data pipeline, end to end</div>
+      <h1>Every pitch graded.<br>Every at-bat <em>called before it starts.</em></h1>
+      <p class="lede">One home server pulls every MLB pitch, grades every ball and strike the umpire called, and turns the result into a scouting card that lands on your phone before the hitter sees his first pitch.</p>
+      <div class="hero-stats">
+        <div><b data-count="1441128">1,441,128</b><span>pitches in the warehouse</span></div>
+        <div><b data-count="748510">748,510</b><span>called pitches graded</span></div>
+        <div><b data-count="3126">3,126</b><span>scheduled runs since Sep 17</span></div>
+        <div><b data-count="672">672</b><span>live cards sent</span></div>
+      </div>
+    </div>
+    <div class="zone-wrap" aria-hidden="true">
+      <svg viewBox="0 0 400 440" id="heroZone"></svg>
+      <div class="zone-cap">a hitter's whiff % by zone · pitches tracing in</div>
+    </div>
+  </div>
+  <div class="scroll-hint">↓ THE STORY</div>
+</header>
+
+<main>
+
+<!-- 01 GOAL -->
+<section id="goal">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">01</div>
+      <div>
+        <div class="kicker">The goal</div>
+        <h2>Start with the umpire. End with the at-bat.</h2>
+        <p>The project began with one question about the Orioles: how often is the plate umpire wrong, and what does a wrong call cost in win probability? Answering it needed every pitch, located and graded. Once that data existed, a second question was cheap to ask: <b>what should you expect from the at-bat about to happen?</b></p>
+      </div>
+    </div>
+    <div class="goal">
+      <div class="card reveal">
+        <span class="tag">Product 1 · Called-pitch accuracy</span>
+        <div class="big"><span>93.8</span><small>% right</small></div>
+        <p class="prose" style="margin:0;color:var(--ink-2)">Share of 2026 taken pitches called correctly, with a strike defined the way the rulebook does: any part of the ball touching the zone. ABS challenges that overturned a call count against the umpire's original decision (4,469 of them).</p>
+        <p class="note">23,187 miscalls in 2026. Each one is scored by how much it moved the batting team's win probability.</p>
+      </div>
+      <div class="card reveal">
+        <span class="tag">Product 2 · Matchup cards</span>
+        <div class="big"><span>~14</span><small> sec</small></div>
+        <p class="prose" style="margin:0;color:var(--ink-2)">The latest measured gap between an at-bat starting and its card going out to X, on the first five posts after the Oct 3 change. The night before it was 42 seconds. The target is 10.</p>
+        <p class="note">The card shows the hitter's swing-and-miss map, the pitcher's arsenal drawn over it, and a projected outcome for the plate appearance.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 PIPELINE -->
+<section id="pipeline">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">02</div>
+      <div>
+        <div class="kicker">How it works</div>
+        <h2>Five layers, one direction, no shortcuts.</h2>
+        <p>Data only moves one way. Each layer can be rebuilt from the one before it, so the only thing worth backing up is the raw bronze files. The transformation path is plain SQL in dbt: no model calls, no network calls, nothing that can produce a different answer twice.</p>
+      </div>
+    </div>
+
+    <div class="flow">
+      <div class="stage reveal">
+        <div class="lyr">Sources</div>
+        <h3>Savant + StatsAPI</h3>
+        <ul><li>/gf per game_pk</li><li>/feed/live plays</li><li>schedule &amp; lineups</li><li>bat-tracking CSV</li></ul>
+        <div class="stat">per game<span>never by date: the CSV caps at 25,000 rows, silently</span></div>
+      </div>
+      <div class="stage reveal">
+        <div class="lyr">Bronze</div>
+        <h3>Raw JSON, gzipped</h3>
+        <ul><li>one file per game</li><li>~2.5 MB → gzip</li><li>the only backup</li></ul>
+        <div class="stat">4,914<span>games, 2025–2026</span></div>
+      </div>
+      <div class="stage reveal">
+        <div class="lyr">ODS</div>
+        <h3>DuckDB, as landed</h3>
+        <ul><li>no transformation</li><li>incremental in-game</li><li>full rebuild nightly</li></ul>
+        <div class="stat">1.7 s<span>per-game rebuild (full: 243 s)</span></div>
+      </div>
+      <div class="stage reveal">
+        <div class="lyr">Data Integration</div>
+        <h3>dbt staging</h3>
+        <ul><li>stg_pitch</li><li>stg_review (ABS)</li><li>stg_play_result</li></ul>
+        <div class="stat">1.44M<span>pitches, typed and dated</span></div>
+      </div>
+      <div class="stage reveal">
+        <div class="lyr">Data Lake</div>
+        <h3>Facts &amp; models</h3>
+        <ul><li>fct_called_pitch</li><li>dim_win_expectancy</li><li>fct_plate_appearance</li><li>agg_matchup_game_card</li></ul>
+        <div class="stat">371,037<span>plate appearances</span></div>
+      </div>
+    </div>
+
+    <div class="outs">
+      <div class="card reveal"><div class="ico">◫</div><div><h3>Leaderboard site</h3><p style="margin:0;color:var(--ink-2);font-size:15.5px">Astro static site with team and umpire accuracy. Built and previewable; publishing waits on Cloudflare credentials.</p></div></div>
+      <div class="card reveal"><div class="ico">⚾</div><div><h3>Card bundle → watcher → phone and X</h3><p style="margin:0;color:var(--ink-2);font-size:15.5px">Each morning every game's cards are frozen into one JSON bundle. During the game a watcher reads only that file and the public live feed, renders the card in headless Chrome, and sends it to ntfy and <b>@MatchupCard</b>. It never touches the warehouse, so it can't fight the pipeline for DuckDB's single writer lock.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 TWO HALVES -->
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">03</div>
+      <div>
+        <div class="kicker">On the box</div>
+        <h2>Two halves that never share a process.</h2>
+        <p>burrow is a repurposed desktop: 8 cores, 15 GB of RAM, two GTX 1070s, and other services running beside it. Everything is sized to fit alongside them.</p>
+      </div>
+    </div>
+    <div class="halves">
+      <div class="half reveal">
+        <div class="kicker">Half one · Dagster in Docker</div>
+        <h3 style="font-size:26px;margin-top:8px">The pipeline</h3>
+        <ol>
+          <li><b>Every 2 minutes</b> while a game is live: sync new pitches, rebuild those games in ODS, run dbt over staging and the lake.</li>
+          <li><b>5am ET nightly</b>: full rebuild with a 7-day lookback, because Statcast restates "final" data for days.</li>
+          <li><b>dbt tests gate everything.</b> A failed test ships nothing; the last good version stays up.</li>
+          <li><b>Merging to master deploys.</b> The server rebuilds and restarts itself on each merge.</li>
+        </ol>
+      </div>
+      <div class="half night reveal">
+        <div class="kicker" style="color:var(--night-muted)">Half two · bare host, cron</div>
+        <h3 style="font-size:26px;margin-top:8px">The cards</h3>
+        <ol>
+          <li><b>10am ET</b>: read the day's schedule for the Orioles, Yankees, Dodgers and Phillies, freeze a bundle per game.</li>
+          <li><b>One thread per game</b>, each asleep until its own first pitch. A doubleheader is just two start times.</li>
+          <li><b>When an at-bat ends</b>, build the next hitter's card: zone picture, projection, and a short written read from a local Qwen3-8B on the GPU.</li>
+          <li><b>Send it</b> to the phone as a 16:9 image, and post the high-leverage at-bats to X (sometimes as a 6-second pitch-flight video), after the number checks pass.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 PERFORMANCE -->
+<section id="performance">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">04</div>
+      <div>
+        <div class="kicker">Pipeline performance · Sep 17 – Oct 3</div>
+        <h2>3,126 runs. Here is every one of them.</h2>
+        <p>Pulled straight from Dagster's run storage on burrow. Run history older than 14 days was trimmed on Oct 1, so this is the full record that still exists. Days are UTC, so a late game lands on the next date.</p>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi reveal"><b class="good">97.6%</b><span>in-game ticks succeeded<br>3,038 of 3,112</span></div>
+      <div class="kpi reveal"><b>~95 s</b><span>median tick, last 5 days<br>(was ~125 s mid-Sept)</span></div>
+      <div class="kpi reveal"><b>14.5 min</b><span>median nightly full rebuild<br>13 of 14 succeeded</span></div>
+      <div class="kpi reveal"><b>45%</b><span>disk used, down from 98%<br>after the Oct 1 cleanup</span></div>
+    </div>
+
+    <div class="card reveal">
+      <h3>In-game ticks per day</h3>
+      <svg class="chart" id="runsChart" viewBox="0 0 1100 300" role="img" aria-label="Successful and failed in-game runs per day"></svg>
+      <div class="legend"><span><i style="background:var(--ok)"></i>succeeded</span><span><i style="background:var(--fail)"></i>failed</span><span><i style="background:var(--gold)"></i>nightly rebuild ran</span></div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px">
+      <div class="card reveal">
+        <h3>Tick duration</h3>
+        <svg class="chart" id="durChart" viewBox="0 0 540 260" role="img" aria-label="Median and 95th percentile tick duration per day"></svg>
+        <div class="legend"><span><i style="background:var(--ink)"></i>median</span><span><i style="background:var(--muted);opacity:.4"></i>median to p95</span></div>
+        <p class="note">A tick has 120 seconds before the next one is due. It used to run close to that; it now finishes with about 25 seconds spare.</p>
+      </div>
+      <div class="card reveal">
+        <h3>What broke, and why</h3>
+        <ul class="hazards">
+          <li><span class="pill fixed">fixed</span><b>Oct 1–3: 41 hours of nothing.</b> Deploys killed in-flight runs, Dagster still listed them as running, and ten of these orphans filled the run queue. Every tick and nightly rebuild was blocked until they were cleared by hand. Each deploy now fails orphaned runs automatically.</li>
+          <li><span class="pill fixed">fixed</span><b>Oct 1: disk at 98%.</b> 34 GB of old Docker images and 12.6 GB of leftover warehouse copies from experiments. Deploys now prune unused images.</li>
+          <li><span class="pill open">open</span><b>Kernel updates hide the GPUs.</b> An automatic update rebooted onto a kernel without the NVIDIA module. Cards fell back to template text until the module was reinstalled by hand.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 DATA -->
+<section>
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">05</div>
+      <div>
+        <div class="kicker">What the data says</div>
+        <h2>Umpires got better, and the ruler changed too.</h2>
+        <p>Accuracy rose about a point from 2025 to 2026. Some of that is real. Some of it is because 2026 brought ABS to every park, which moved the reference point for pitch location from the front of the plate to the middle and set each zone from the batter's height. The two seasons are measured with different rulers, so the pipeline never mixes them in one aggregate.</p>
+      </div>
+    </div>
+    <div class="card reveal">
+      <h3>Called-pitch accuracy by month</h3>
+      <svg class="chart" id="accChart" viewBox="0 0 1100 320" role="img" aria-label="Monthly called-pitch accuracy, 2025 and 2026"></svg>
+      <div class="legend"><span><i style="background:var(--cold)"></i>2025 · front-of-plate coordinates</span><span><i style="background:var(--hot)"></i>2026 · ABS, mid-plate coordinates</span></div>
+      <p class="note">Months with under 1,000 called pitches are left out (Nov 2025, Oct 2026 so far). The y-axis starts at 91% so a one-point gap is visible.</p>
+    </div>
+    <div class="grid-3" style="margin-top:20px">
+      <div class="card reveal"><h3>~5% of takes are wrong</h3><p style="margin:0;color:var(--ink-2);font-size:15.5px">With the strike zone edge at 0.83 ft from centre (half the plate plus the ball's radius), misses split roughly evenly between stolen and lost strikes. Measure from the ball's centre instead and you get a fake 25-to-1 imbalance.</p></div>
+      <div class="card reveal"><h3>Challenges, counted right</h3><p style="margin:0;color:var(--ink-2);font-size:15.5px">Savant records the call <i>after</i> an ABS review. Read naively, every challenged pitch looks correct. The live feed's overturn flag puts the umpire's original call back.</p></div>
+      <div class="card reveal"><h3>40,059 game states</h3><p style="margin:0;color:var(--ink-2);font-size:15.5px">Win expectancy comes from an empirical table keyed on inning, outs, bases, score and count. Each miscall is priced at the count it produced against the count it should have.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 CARDS -->
+<section id="cards">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">06</div>
+      <div>
+        <div class="kicker">The product people see</div>
+        <h2>One card per plate appearance.</h2>
+        <p>This is the real card from the last at-bat of last night's game, pulled from the server: Yankees down a run, two outs in the 9th.</p>
+      </div>
+    </div>
+    <div class="showcase">
+      <div class="shot reveal"><img src="card-latest.png" alt="Matchup card: Cody Bellinger vs Bryan Baker, top 9th, Yankees trail 1-0, two outs. Zone map of Bellinger's whiff rate with Baker's 4-seam and changeup drawn over it; 27.0% chance he reaches base." width="2400" height="1350" loading="lazy"></div>
+      <ol class="anatomy reveal">
+        <li><span>01</span><div><b>The game, not the model</b><p>Inning, score, outs and runners from the live feed.</p></div></li>
+        <li><span>02</span><div><b>His whiff map</b><p>Red where he misses less than the league, blue where he misses more. Each cell is shrunk toward league so a thin sample can't shout.</p></div></li>
+        <li><span>03</span><div><b>The pitcher's arsenal on top</b><p>Every pitch he throws 10%+ of the time, drawn from his own release point to where it usually lands.</p></div></li>
+        <li><span>04</span><div><b>The projection</b><p>Strikeout, in play, on base, built by walking the count forward pitch by pitch. The headline figure is whichever one moved most from his season line.</p></div></li>
+      </ol>
+    </div>
+
+    <div class="grid-2" style="margin-top:44px">
+      <div class="card reveal">
+        <h3>Cards sent per night</h3>
+        <svg class="chart" id="cardsChart" viewBox="0 0 540 260" role="img" aria-label="Live cards sent and X posts per night"></svg>
+        <div class="legend"><span><i style="background:var(--ink-2)"></i>cards to phone</span><span><i style="background:var(--cold)"></i>also posted to X</span></div>
+        <p class="note">Gaps are off-days and the Oct 1–2 outage. X posting started Sep 30; 234 posts so far, 15 held back because the hitter or pitcher had too little data.</p>
+      </div>
+      <div class="card reveal">
+        <h3>Card latency</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:15.5px">Seconds from the at-bat starting in the live feed to the post going up on X.</p>
+        <div class="race" id="race">
+          <div class="lane"><span class="lbl">Oct 3 · median<br>124 posts</span><div class="track"><div class="bar" data-w="42" style="background:var(--hot)">42 s</div><div class="goalline" style="left:calc(10/60*100%)"></div></div></div>
+          <div class="lane"><span class="lbl">Oct 3 · p90</span><div class="track"><div class="bar" data-w="57" style="background:color-mix(in srgb,var(--hot) 70%,var(--muted))">57 s</div><div class="goalline" style="left:calc(10/60*100%)"></div></div></div>
+          <div class="lane"><span class="lbl">After the fix<br>first 5 posts</span><div class="track"><div class="bar" data-w="14" style="background:var(--ok)">14 s</div><div class="goalline" style="left:calc(10/60*100%)"></div></div></div>
+        </div>
+        <p class="note">The fix: build each card when the <i>previous</i> at-bat ends, since the next hitter is already known. Five posts is not a verdict; the next full game will be.</p>
+      </div>
+    </div>
+
+    <div class="card reveal" style="margin-top:20px">
+      <h3>Who wrote the words</h3>
+      <p style="margin:0;color:var(--ink-2);font-size:15.5px">Code decides what is true; a language model only rewrites it. Every number in the model's draft has to match a number it was given, and every given number has to survive. Anything that fails falls back to the plain derived text, so a card is never held up by its prose.</p>
+      <div class="stack" id="readStack"></div>
+      <div class="legend" id="readLegend"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 HONEST -->
+<section id="honest">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">07</div>
+      <div>
+        <div class="kicker">The honest scoreboard</div>
+        <h2>The model ties a simple blend. We say so.</h2>
+        <p>The matchup projection was scored on plate appearances it had never seen (after Aug 15, 2026). It beats the league average by 1.5%. It does <b>not</b> beat Log5, the textbook method that just combines the hitter's and pitcher's season rates.</p>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card reveal">
+        <h3>Held-out log loss (lower is better)</h3>
+        <div class="versus">
+          <div><b>1.66860</b><span>our model</span></div>
+          <div class="vs">vs</div>
+          <div><b style="color:var(--ok)">1.66778</b><span>Log5 blend</span></div>
+        </div>
+        <p class="note">A 0.05% gap, in the wrong direction. Every change tried so far moved both numbers together, which suggests the model is rebuilding the two season lines by a longer route rather than finding a real interaction.</p>
+      </div>
+      <div class="card reveal">
+        <h3>So why ship it?</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:15.5px">The number on the card is the least interesting part of it. What a season line can't give you is <b>where</b>: which part of the zone this hitter misses in, and whether this pitcher's arsenal lives there. That picture is built from 13 zone cells per hitter and is shown, not scored. The projection stays, labelled as a projection, and nobody claims it's clever.</p>
+        <p class="note">Also known: a reliever with ~400 pitches projects near league average whatever his real rate is. Treat his card as a prior.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 08 HISTORY -->
+<section id="history">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <div class="sec-num">08</div>
+      <div>
+        <div class="kicker">How we got here</div>
+        <h2>Four weeks, 217 commits.</h2>
+        <p>Most days below include a thing that broke. They're in here because the fixes are most of what makes the system reliable.</p>
+      </div>
+    </div>
+    <ol class="tl">
+      <li class="big reveal"><time>Sep 07</time><div><b>The pipeline goes live</b><p>Ingestion, ODS, staging and the first lake tables running on burrow under Dagster, ticking every 2 minutes. ABS challenge overturns wired in the same day.</p></div></li>
+      <li class="reveal"><time>Sep 08</time><div><b>Win expectancy, and deploys through git</b><p>Each miscall gets a price. Manual file copying is replaced by deploys from git after it caused a live ImportError.</p></div></li>
+      <li class="reveal"><time>Sep 12</time><div><b>Incremental everything</b><p>Per-game ODS rebuilds drop from 243 s to 1.7 s. A duplicated schedule row that fanned out 10,500 pitches gets its own guard model.</p></div></li>
+      <li class="big reveal"><time>Sep 13</time><div><b>A second product</b><p>The matchup scorecard: plate appearances as a grain, batter swing surfaces against pitcher arsenals, and a count-by-count projection.</p></div></li>
+      <li class="reveal"><time>Sep 15</time><div><b>First live night</b><p>Orioles at Mets. 46 cards pushed to a phone, none missed.</p></div></li>
+      <li class="reveal"><time>Sep 18</time><div><b>The GPUs wake up</b><p>Qwen3-8B on one GTX 1070 writes the card's read in about 3 seconds. Three failed attempts at letting it interpret numbers settle the rule: code interprets, the model rewrites.</p></div></li>
+      <li class="reveal"><time>Sep 19</time><div><b>Two silent days found</b><p>The daily script was committed without its execute bit. Cron failed instantly every day and said nothing.</p></div></li>
+      <li class="big reveal"><time>Sep 20</time><div><b>The 16:9 Zone card</b><p>Redesigned for a phone timeline. Render failures turn out to be a 14 MB screenshot ceiling, not flakiness, and the scale is derived from it.</p></div></li>
+      <li class="reveal"><time>Sep 23</time><div><b>Three clubs, and X</b><p>Orioles, Yankees and Dodgers, one watcher thread per game. Posting to @MatchupCard built behind a dry run.</p></div></li>
+      <li class="reveal"><time>Sep 30</time><div><b>Video and real release points</b><p>Six-second pitch-flight videos, each pitch launched from that pitcher's own measured release point and spinning in its own direction.</p></div></li>
+      <li class="reveal"><time>Oct 01</time><div><b>The box fights back</b><p>Disk at 98%, a kernel update that hid the GPUs, a DNS blip that cost a day's schedule. The Phillies join.</p></div></li>
+      <li class="reveal"><time>Oct 02</time><div><b>41 hours jammed</b><p>Orphaned runs fill Dagster's queue. Cleared by hand; the deploy now cleans up after itself.</p></div></li>
+      <li class="big reveal"><time>Oct 03</time><div><b>Ahead of the pitch</b><p>Cards build when the previous at-bat ends. 124 posts on a two-game night; latency falls from 42 s to about 14 s.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap row">
+    <div><b style="color:var(--night-ink);font-family:var(--display);font-size:20px">Matchup Card Pipeline</b><br>Python · DuckDB · dbt · Dagster · Docker · llama.cpp · headless Chrome</div>
+    <div>Deeper reading: <a href="architecture.html">architecture</a> · <a href="matchup-scorecard.html">matchup scorecard design</a><br>Data: MLB StatsAPI and Baseball Savant, used for individual, non-commercial purposes.</div>
+  </div>
+</footer>
+
+<div class="tip" id="tip"></div>
+
+<script>
+// Run history, from Dagster run storage on burrow (UTC days).
+// [day, in-window ok, in-window failed, nightly seconds | "fail" | null, median s, p95 s]
+const RUNS=[["09-17",54,0,null,128,157],["09-18",212,7,819,107,120],["09-19",191,16,875,123,152],["09-20",208,0,855,129,154],["09-21",90,0,869,123,131],["09-22",362,2,855,96,114],["09-23",213,1,891,126,155],["09-24",230,0,885,126,155],["09-25",226,0,"fail",116,140],["09-26",224,0,903,129,157],["09-27",217,0,865,120,150],["09-28",2,0,849,122,121],["09-29",182,0,824,93,98],["09-30",369,1,869,101,107],["10-01",22,10,null,98,105],["10-02",0,32,null,null,null],["10-03",144,3,877,94,103],["10-04",92,2,null,96,105]];
+const ACC=[["2025-04",.92774],["2025-05",.92785],["2025-06",.92952],["2025-07",.92833],["2025-08",.92723],["2025-09",.93007],["2025-10",.93434],["2026-03",.93671],["2026-04",.93563],["2026-05",.94002],["2026-06",.93808],["2026-07",.93832],["2026-08",.93699],["2026-09",.93838]];
+// 2025-03 (10,386 pitches) included too:
+ACC.unshift(["2025-03",.91989]);
+// Cards per daily log (local date of the 10am run). [day, cards, X posts]
+const CARDS=[["09-19",62,0],["09-20",34,0],["09-21",36,0],["09-22",0,0],["09-23",31,0],["09-24",123,0],["09-25",0,0],["09-26",59,0],["09-27",57,0],["09-28",0,0],["09-29",0,0],["09-30",71,50],["10-01",11,6],["10-02",59,49],["10-03",129,129]];
+// Where each card's words came from, across all logs.
+const READS=[["Local model (Qwen3-8B)",348,"var(--ok)"],["Claude",111,"var(--cold)"],["Template, by design",81,"var(--gold)"],["Fell back after a guard",114,"var(--hot)"]];
+
+const NS="http://www.w3.org/2000/svg";
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const tip=document.getElementById('tip');
+function hover(node,html){node.addEventListener('mousemove',e=>{tip.innerHTML=html;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-250)+'px';tip.style.top=(e.clientY+14)+'px'});node.addEventListener('mouseleave',()=>tip.style.opacity=0)}
+
+// ── runs chart
+(function(){
+  const s=document.getElementById('runsChart'),W=1100,H=300,L=44,R=10,T=14,B=40;
+  const max=400,bw=(W-L-R)/RUNS.length,y=v=>T+(H-T-B)*(1-v/max);
+  const g=el('g',{class:'grid'},s);
+  [0,100,200,300,400].forEach(v=>{el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v)},g);el('text',{x:L-8,y:y(v)+4,'text-anchor':'end'},s).textContent=v});
+  RUNS.forEach((r,i)=>{
+    const x=L+i*bw+bw*.18,w=bw*.64,[d,ok,f,rec]=r;
+    const okR=el('rect',{x,width:w,y:y(0),height:0,rx:3,fill:'var(--ok)'},s);
+    const fR=el('rect',{x,width:w,y:y(0),height:0,rx:3,fill:'var(--fail)'},s);
+    okR.dataset.y=y(ok);okR.dataset.h=y(0)-y(ok);
+    fR.dataset.y=y(ok+f);fR.dataset.h=y(ok)-y(ok+f);
+    if(typeof rec==='number')el('circle',{cx:x+w/2,cy:H-B+28,r:4.5,fill:'var(--gold)'},s);
+    else if(rec==='fail')el('circle',{cx:x+w/2,cy:H-B+28,r:4.5,fill:'none',stroke:'var(--fail)','stroke-width':2},s);
+    el('text',{x:x+w/2,y:H-B+14,'text-anchor':'middle'},s).textContent=(i%2&&innerWidth<700)?'':d.replace('-','/');
+    const hit=el('rect',{x:L+i*bw,width:bw,y:T,height:H-T-B+30,fill:'transparent'},s);
+    hover(hit,`<b>${d}${i==RUNS.length-1?' (partial)':''}</b><br>${ok} ok · ${f} failed<br>nightly: ${typeof rec==='number'?Math.round(rec/60*10)/10+' min':rec==='fail'?'failed':'did not run'}`);
+  });
+  const ann=RUNS.findIndex(r=>r[0]==='10-02');
+  el('text',{x:L+ann*bw+bw/2,y:y(32)-10,'text-anchor':'middle',style:'fill:var(--fail);font-weight:600'},s).textContent='queue jam';
+  s.grow=()=>s.querySelectorAll('rect[data-h]').forEach((r,i)=>{r.style.transition=`all .7s ${i*0.02}s cubic-bezier(.2,.8,.2,1)`;r.setAttribute('y',r.dataset.y);r.setAttribute('height',r.dataset.h)});
+})();
+
+// ── duration chart
+(function(){
+  const s=document.getElementById('durChart'),W=540,H=260,L=40,R=10,T=14,B=30;
+  const D=RUNS.filter(r=>r[4]),y=v=>T+(H-T-B)*(1-(v-80)/(170-80)),x=i=>L+(W-L-R)*i/(D.length-1);
+  const g=el('g',{class:'grid'},s);
+  [80,100,120,140,160].forEach(v=>{el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v)},g);el('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},s).textContent=v+'s'});
+  el('line',{x1:L,x2:W-R,y1:y(120),y2:y(120),stroke:'var(--hot)','stroke-dasharray':'4 4'},s);
+  el('text',{x:W-R,y:y(120)-6,'text-anchor':'end',style:'fill:var(--hot)'},s).textContent='next tick due';
+  let band='M'+D.map((r,i)=>x(i)+','+y(r[5])).join('L')+'L'+D.map((r,i)=>x(i)+','+y(r[4])).reverse().join('L')+'Z';
+  el('path',{d:band,fill:'var(--muted)',opacity:.18},s);
+  const line=el('path',{d:'M'+D.map((r,i)=>x(i)+','+y(r[4])).join('L'),fill:'none',stroke:'var(--ink)','stroke-width':2.5,'stroke-linejoin':'round'},s);
+  D.forEach((r,i)=>{const c=el('circle',{cx:x(i),cy:y(r[4]),r:3.5,fill:'var(--surface)',stroke:'var(--ink)','stroke-width':2},s);hover(c,`<b>${r[0]}</b><br>median ${r[4]}s · p95 ${r[5]}s`)});
+  [0,Math.floor(D.length/2),D.length-1].forEach(i=>el('text',{x:x(i),y:H-8,'text-anchor':i?i==D.length-1?'end':'middle':'start'},s).textContent=D[i][0].replace('-','/'));
+  const len=line.getTotalLength();line.style.strokeDasharray=len;line.style.strokeDashoffset=len;
+  s.grow=()=>{line.style.transition='stroke-dashoffset 1.6s ease';line.style.strokeDashoffset=0};
+})();
+
+// ── accuracy chart
+(function(){
+  const s=document.getElementById('accChart'),W=1100,H=320,L=52,R=14,T=16,B=40;
+  const lo=.91,hi=.945,n=ACC.length+1,y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo)),x=i=>L+(W-L-R)*(i+.5)/n;
+  const g=el('g',{class:'grid'},s);
+  [.91,.92,.93,.94].forEach(v=>{el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v)},g);el('text',{x:L-8,y:y(v)+4,'text-anchor':'end'},s).textContent=(v*100).toFixed(0)+'%'});
+  const pts=ACC.map((a,i)=>({d:a[0],v:a[1],i:a[0]<'2026'?i:i+1}));
+  // basis break
+  const bx=x(pts.find(p=>p.d>'2026').i-1);
+  el('line',{x1:bx,x2:bx,y1:T,y2:H-B,stroke:'var(--ink-2)','stroke-dasharray':'2 5'},s);
+  el('text',{x:bx,y:T+12,'text-anchor':'middle',style:'fill:var(--ink-2);font-weight:600'},s).textContent='ABS';
+  el('text',{x:bx,y:T+26,'text-anchor':'middle'},s).textContent='new coordinates';
+  const paths=[];
+  ['2025','2026'].forEach(yr=>{
+    const P=pts.filter(p=>p.d.startsWith(yr)),col=yr==='2025'?'var(--cold)':'var(--hot)';
+    const p=el('path',{d:'M'+P.map(p=>x(p.i)+','+y(p.v)).join('L'),fill:'none',stroke:col,'stroke-width':3,'stroke-linejoin':'round'},s);paths.push(p);
+    P.forEach(p=>{const c=el('circle',{cx:x(p.i),cy:y(p.v),r:5,fill:'var(--surface)',stroke:col,'stroke-width':2.5},s);hover(c,`<b>${p.d}</b><br>${(p.v*100).toFixed(2)}% correct`);
+      el('text',{x:x(p.i),y:H-B+18,'text-anchor':'middle'},s).textContent=['Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'][+p.d.slice(5)-3]});
+    el('text',{x:x(P[0].i)-8,y:H-8,'text-anchor':'start',style:'font-weight:600;fill:'+col},s).textContent=yr;
+  });
+  paths.forEach(p=>{const l=p.getTotalLength();p.style.strokeDasharray=l;p.style.strokeDashoffset=l});
+  s.grow=()=>paths.forEach((p,i)=>{p.style.transition=`stroke-dashoffset 1.4s ${i*0.5}s ease`;p.style.strokeDashoffset=0});
+})();
+
+// ── cards chart
+(function(){
+  const s=document.getElementById('cardsChart'),W=540,H=260,L=34,R=6,T=14,B=30,max=140;
+  const bw=(W-L-R)/CARDS.length,y=v=>T+(H-T-B)*(1-v/max);
+  const g=el('g',{class:'grid'},s);
+  [0,50,100].forEach(v=>{el('line',{x1:L,x2:W-R,y1:y(v),y2:y(v)},g);el('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},s).textContent=v});
+  CARDS.forEach((c,i)=>{
+    const x=L+i*bw+bw*.15,w=bw*.7;
+    const a=el('rect',{x,width:w,y:y(0),height:0,rx:3,fill:'var(--ink-2)',opacity:.3},s);a.dataset.y=y(c[1]);a.dataset.h=y(0)-y(c[1]);
+    const b=el('rect',{x:x+w*.2,width:w*.6,y:y(0),height:0,rx:2,fill:'var(--cold)'},s);b.dataset.y=y(c[2]);b.dataset.h=y(0)-y(c[2]);
+    if(i%3===0||i===CARDS.length-1)el('text',{x:x+w/2,y:H-8,'text-anchor':'middle'},s).textContent=c[0].replace('-','/');
+    hover(el('rect',{x:L+i*bw,width:bw,y:T,height:H-T-B,fill:'transparent'},s),`<b>${c[0]}</b><br>${c[1]} cards · ${c[2]} on X`);
+  });
+  s.grow=()=>s.querySelectorAll('rect[data-h]').forEach((r,i)=>{r.style.transition=`all .7s ${i*0.02}s cubic-bezier(.2,.8,.2,1)`;r.setAttribute('y',r.dataset.y);r.setAttribute('height',r.dataset.h)});
+})();
+
+// ── read-source stack
+(function(){
+  const tot=READS.reduce((a,r)=>a+r[1],0),st=document.getElementById('readStack'),lg=document.getElementById('readLegend');
+  READS.forEach(([n,v,c])=>{const d=document.createElement('div');d.style.cssText=`flex:${v};background:${c}`;d.textContent=Math.round(v/tot*100)+'%';st.appendChild(d);hover(d,`<b>${n}</b><br>${v} cards`);
+    lg.insertAdjacentHTML('beforeend',`<span><i style="background:${c}"></i>${n} · ${v}</span>`)});
+})();
+
+// ── hero zone: a hitter's map with pitches tracing in
+(function(){
+  const s=document.getElementById('heroZone');
+  const z={x:80,y:70,w:240,h:270},cw=z.w/3,ch=z.h/3;
+  // ring
+  const hot='#D2553A',cold='#3E6FB8',mix=(a,t)=>`color-mix(in srgb,${a} ${Math.round(18+t*70)}%,#223042)`;
+  const ring=[[0,0,400,z.y-6,.55,hot],[0,z.y+z.h+6,400,440-(z.y+z.h+6),.35,hot],[0,z.y,z.x-6,z.h,.2,cold],[z.x+z.w+6,z.y,400-(z.x+z.w+6),z.h,.6,hot]];
+  ring.forEach(([x,y,w,h,t,c])=>el('rect',{x,y,width:w,height:h,rx:4,fill:mix(c,t)},s));
+  const vals=[[21,18,13],[12,8,10],[19,13,18]],tint=[[.3,.05,.55],[.25,.15,.35],[.35,.1,.0]],hue=[[cold,hot,hot],[cold,hot,hot],[cold,hot,cold]];
+  vals.forEach((row,r)=>row.forEach((v,c)=>{
+    el('rect',{x:z.x+c*cw+2,y:z.y+r*ch+2,width:cw-4,height:ch-4,rx:3,fill:mix(hue[r][c],tint[r][c])},s);
+    el('text',{x:z.x+c*cw+cw/2,y:z.y+r*ch+ch/2+9,'text-anchor':'middle',style:'font-family:var(--display);font-weight:800;font-size:26px;fill:#EEF1F4;opacity:.9'},s).textContent=v;
+  }));
+  el('rect',{x:z.x,y:z.y,width:z.w,height:z.h,fill:'none',stroke:'#EEF1F4','stroke-width':3,rx:2},s);
+  el('text',{x:36,y:z.y+z.h/2+9,'text-anchor':'middle',style:'font-family:var(--display);font-weight:800;font-size:24px;fill:#EEF1F4;opacity:.75'},s).textContent='23';
+  el('text',{x:362,y:z.y+z.h/2+9,'text-anchor':'middle',style:'font-family:var(--display);font-weight:800;font-size:24px;fill:#EEF1F4;opacity:.75'},s).textContent='19';
+  el('text',{x:200,y:400,'text-anchor':'middle',style:'font-family:var(--display);font-weight:800;font-size:24px;fill:#EEF1F4;opacity:.75'},s).textContent='46';
+  // pitches: quadratic paths from a release point above
+  const P=[{d:'M150 -40 Q 120 140 170 150',c:'#5B7FE0',n:'4-Seam'},{d:'M175 -40 Q 255 120 150 290',c:'#D7892B',n:'Changeup'},{d:'M160 -40 Q 360 90 300 250',c:'#B04A9A',n:'Sweeper'}];
+  P.forEach((p,i)=>{
+    const casing=el('path',{d:p.d,class:'trail-case'},s);
+    const t=el('path',{d:p.d,class:'trail',stroke:p.c},s);
+    const L=t.getTotalLength(),end=t.getPointAtLength(L);
+    [casing,t].forEach(n=>{n.style.strokeDasharray=L;n.style.strokeDashoffset=L;n.style.animation=`draw 1.4s ${0.6+i*.35}s cubic-bezier(.3,.7,.2,1) forwards`});
+    const tag=el('g',{style:`opacity:0;animation:fade .4s ${1.8+i*.35}s forwards`},s);
+    const w=p.n.length*8.4+20;
+    el('rect',{x:end.x-w/2,y:end.y-14,width:w,height:28,rx:14,fill:p.c,stroke:'#0E141C','stroke-width':3},tag);
+    el('text',{x:end.x,y:end.y+5,'text-anchor':'middle',style:'font-family:var(--sans);font-weight:600;font-size:14px;fill:#fff'},tag).textContent=p.n;
+  });
+  const st=document.createElement('style');
+  st.textContent='@keyframes draw{to{stroke-dashoffset:0}}@keyframes fade{to{opacity:1}}';
+  document.head.appendChild(st);
+})();
+
+// ── count-up, reveal, chart growth
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function countUp(b){const end=+b.dataset.count,t0=performance.now(),dur=1400;(function f(t){const k=Math.min((t-t0)/dur,1),e=1-Math.pow(1-k,3);b.textContent=Math.round(end*e).toLocaleString('en-US');if(k<1)requestAnimationFrame(f)})(t0)}
+if(!reduce)document.querySelectorAll('[data-count]').forEach(countUp);
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const t=e.target;t.classList.add('in');t.querySelectorAll('svg.chart').forEach(s=>s.grow&&s.grow());t.querySelectorAll('.bar').forEach(b=>b.style.width=(b.dataset.w/60*100)+'%');io.unobserve(t)}),{threshold:.15});
+document.querySelectorAll('.reveal').forEach(n=>io.observe(n));
+if(reduce||!('IntersectionObserver' in window)){document.querySelectorAll('.reveal').forEach(n=>n.classList.add('in'));document.querySelectorAll('svg.chart').forEach(s=>s.grow&&s.grow());document.querySelectorAll('.bar').forEach(b=>b.style.width=(b.dataset.w/60*100)+'%')}
+</script>
+</body>
+</html>

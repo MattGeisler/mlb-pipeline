@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: stg_bat_tracking
+    description: >
+      One row per tracked swing (Savant search CSV, per game_pk): bat speed,
+      swing length, attack angle and direction, swing path tilt, and the
+      contact point relative to the batter. Same key as stg_pitch.
+      Loaded by the nightly reconciliation (7-day lookback) and
+      `mlb-ingest backfill-bat`; never by the in-window tick.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: at_bat_number
+        tests:
+          - not_null
+      - name: pitch_number
+        tests:
+          - not_null
+      - name: bat_speed
+        tests:
+          - not_null
+    tests:
+      - unique:
+          column_name: "game_pk || '-' || at_bat_number || '-' || pitch_number"

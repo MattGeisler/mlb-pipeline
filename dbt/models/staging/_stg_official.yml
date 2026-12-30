@@ -1,0 +1,24 @@
+version: 2
+
+models:
+  - name: stg_official
+    description: >
+      One row per umpire assignment per game - 4/game (home plate + 3
+      bases) in the regular season, 6/game in the postseason (adds Left
+      Field/Right Field, found live in the 2025 postseason backfill).
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+
+      - name: official_id
+        description: MLBAM person id. Join/tracking key - never join on official_name.
+        tests:
+          - not_null
+
+      - name: official_position
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Home Plate', 'First Base', 'Second Base', 'Third Base', 'Left Field', 'Right Field']

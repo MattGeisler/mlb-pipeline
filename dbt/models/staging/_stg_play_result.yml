@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: stg_play_result
+    description: >
+      One row per plate appearance, carrying the score entering it
+      (pre_home_score/pre_away_score) - see model header for the lag logic
+      and the mid-PA-scoring gap it doesn't cover.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: at_bat_number
+        tests:
+          - not_null
+      - name: pre_home_score
+        tests:
+          - not_null
+      - name: pre_away_score
+        tests:
+          - not_null

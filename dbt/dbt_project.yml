@@ -1,0 +1,197 @@
+name: mlb_pipeline
+version: "1.0.0"
+config-version: 2
+
+profile: mlb
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+vars:
+  # dim_win_expectancy's score-differential cap - shared with fct_called_pitch
+  # so the two models bucket score_diff identically. Keep in sync by
+  # referencing this var, not by hardcoding the number in both places.
+  we_score_diff_cap: 5
+  # Minimum observations behind a dim_win_expectancy cell before an impact
+  # computed from it is trusted. Shared by the sparsity test and by the
+  # models that sum impacts, so the number can't drift between "what we
+  # warn about" and "what we actually report".
+  we_min_sample_size: 30
+
+  # --- Matchup scorecard (docs/matchup-scorecard.md) ---------------------
+  #
+  # Season the component models train on. 2026 ONLY, deliberately: the
+  # model's central object is a location-keyed swing surface, and CLAUDE.md
+  # fact #2 says plate_x/plate_z and sz_top/sz_bot changed meaning at the
+  # 2026 ABS boundary. Every other aggregate in this project dodges that by
+  # partitioning on location_basis; this one cannot, because pooling two
+  # coordinate systems into one surface is not a partition, it is a
+  # corruption. matchup-scorecard.md section 5.1 takes the single-season
+  # cost over an unvalidated coordinate transform.
+  matchup_season: 2026
+
+  # Seasons the components TRAIN on. matchup_season above stays the season
+  # the model publishes and is scored in; this is the evidence it is built
+  # from, and the two are deliberately different.
+  #
+  # Pooling crosses the ABS boundary (CLAUDE.md fact #2), which is an
+  # approximation: the 2025 zone is about three inches taller than the 2026
+  # zone and was called by a human rather than by ABS. Each season's zone
+  # is used exactly as recorded - nothing is rewritten - so the assumption
+  # is that a batter's behaviour relative to his own era's zone carries
+  # across. That is tested rather than asserted; see int_matchup_pitch.
+  matchup_training_seasons: [2025, 2026]
+
+  # Launch angle below which a ball in play is a ground ball. Shared by
+  # fct_plate_appearance (ground truth) and agg_batter_contact (the
+  # prediction) so the two can never disagree about what GB means - the
+  # phase-3 calibration comparison is meaningless if they do.
+  matchup_ground_ball_angle: 10
+
+  # Zone partition. The horizontal in-zone bound is CLAUDE.md fact #3's
+  # 8.5" plate half-width + 1.45" ball radius = 0.829 ft, the same
+  # empirically-fitted 50% called-strike crossover fct_called_pitch grades
+  # against - reused so the two products are geometrically consistent.
+  # The shadow band extends that by roughly a further half-foot on each
+  # axis; beyond it is chase territory.
+  matchup_zone_half_width_ft: 0.83
+  matchup_shadow_half_width_ft: 1.4
+  matchup_shadow_vertical_pad_ft: 0.5
+
+  # Empirical-Bayes shrinkage strengths, in prior-equivalent observations.
+  # A cell with k observations of its own is weighted equally against the
+  # prior. matchup-scorecard.md section 3.5 is explicit that shrinkage is
+  # mandatory here - dim_win_expectancy already demonstrated what raw
+  # per-cell averages do to this data (29,752 of its 34,338 cells sit under
+  # the 30-sample usability threshold).
+  #
+  # These are the prototype's values, chosen to make it run rather than
+  # fitted. They are phase-1 parameters and are meant to be fit through the
+  # phase-3 scoring loop - open question 3 in matchup-scorecard.md. Treat
+  # them as placeholders with a known provenance, not as tuned constants.
+  # FITTED, 2026-09-13, against held-out log loss (see
+  # scripts/tune_matchup_shrinkage.py). The placeholders they replace were
+  # 150 and 200, and they were the direct cause of the model's
+  # under-dispersion: at k=150 the league prior outvoted a player's own
+  # evidence in most cells. Retuning them was the single largest
+  # improvement of the whole effort - it took the model from significantly
+  # worse than the B2 baseline to level with it.
+  #
+  # That k=5 is optimal is itself informative: the model now wants to trust
+  # a player's own observations almost entirely, which means the binding
+  # constraint has moved from evidence to signal. More data will not fix
+  # what is left.
+  #
+  # Caveat: these were selected on the same holdout used to evaluate, and
+  # that holdout has now been reused several times. They are better than
+  # arbitrary, not independently validated.
+  matchup_batter_shrinkage_k: 5
+  matchup_pitcher_shrinkage_k: 75
+
+  # Observations a LEAGUE-level cell needs before it is used instead of the
+  # coarser level above it. Only applies to the league priors, where cells
+  # are either large or essentially empty; player estimates shrink smoothly
+  # toward those priors instead of switching between levels.
+  matchup_min_cell_pitches: 30
+
+  # The club the scorecard is PUBLISHED for. Training is league-wide and
+  # validation must stay league-wide (matchup-scorecard.md section 4.5: the
+  # Orioles-only sample is 3,150 PAs against 96,401 league-wide, very
+  # likely underpowered for a low-single-digit effect). This var scopes
+  # publication and hand-inspection only - roughly nine cards a day, a
+  # reviewable quantity - and must never be used to scope evaluation.
+  matchup_publish_team_id: 110
+
+  # Pregame scorecards. Rather than waiting for lineups to post (which only
+  # happens once a game reaches Pre-Game), project the whole cross product
+  # of the two clubs' recent rosters and let the lineup - when it arrives,
+  # or when a reader picks a pitcher - act as a FILTER on work already done.
+  # That decouples the expensive step from the late-arriving data, and a
+  # card can exist days before first pitch.
+  #
+  # The roster is approximated by who actually appeared in the last
+  # matchup_roster_window_days, which needs no ingest: StatsAPI's roster
+  # endpoint is not pulled. Measured on a 14-day window: 15.1 batters and
+  # 16.4 pitchers per club, so about 495 pairs per game across both
+  # directions. The approximation includes players since injured and misses
+  # a call-up who has not debuted - the latter would not clear the sample
+  # thresholds anyway.
+  matchup_roster_window_days: 14
+  matchup_schedule_lookahead_days: 7
+
+  # Train/test split for the phase-3 backtest. Null means train on
+  # everything and hold nothing out, which is the serving configuration and
+  # the default. Set it to a date and the component models, and the B1/B2
+  # baselines, see only games on or before it, while fct_matchup_score
+  # evaluates the games after it.
+  #
+  # A DATE split, not a random one. A random split puts the same batter's
+  # plate appearances on both sides, and since the components are
+  # per-player estimates that is straightforward leakage - the model would
+  # be scored partly on data it was fitted to. Splitting by date also
+  # matches how the thing would actually be used: estimate from what has
+  # happened, project what has not.
+  matchup_train_through_date: null
+
+  # Shrinkage applied to the B1/B2 baselines, in prior-equivalent plate
+  # appearances, pulling a player's season rates toward the league.
+  #
+  # THIS EXISTS TO KEEP THE COMPARISON HONEST. The first backtest ran with
+  # raw, unshrunk season rates and the baselines came out ordered B0 better
+  # than B1 better than B2 - blending two players' season lines did WORSE
+  # than just quoting the league average, because a raw per-player rate on
+  # a few hundred plate appearances is mostly noise and Log5 compounds two
+  # of them. The model shrinks its estimates; a baseline that does not is a
+  # strawman, and beating it would only demonstrate that shrinkage works,
+  # which nobody doubts. Give the baseline the same courtesy the model gets
+  # and the comparison measures what it claims to.
+  matchup_baseline_shrinkage_pa: 200
+
+  # Minimum pitches before a player gets their own estimates at all. Below
+  # this the model has nothing to say that the league prior does not
+  # already say, and the site must show "insufficient sample" rather than
+  # dress the prior up as a projection.
+  matchup_min_batter_pitches: 300
+  matchup_min_pitcher_pitches: 200
+
+  # --- The card's zone picture -------------------------------------------
+  # Used only by agg_batter_zone_cell and agg_pitcher_zone_shape, which
+  # draw the live card's zone box. Nothing here reaches the projection.
+  #
+  # Shrinkage for the 13-cell display grid. NOT the fitted
+  # matchup_batter_shrinkage_k of 5 - that was fitted against held-out log
+  # loss for the projection's 9-cell contact model, where a regular has
+  # hundreds of swings per cell. Here the median batter has ~53 swings per
+  # cell and k=5 would leave the estimate essentially raw, putting roughly
+  # +-6pp of noise onto a colour ramp. 40 gives a median cell a little
+  # over half weight against the league.
+  #
+  # CHOSEN FOR LEGIBILITY, NOT FITTED, and there is no honest way to fit
+  # it: this surface is never scored against held-out data, so there is no
+  # loss to minimise. Treat it as a drawing parameter.
+  matchup_zone_display_shrinkage_k: 40
+
+  # Swings a cell needs before it is shaded at all. Below this the render
+  # draws it as "no read" rather than colouring it, because shrinkage
+  # returns a number that looks like a measurement however thin the
+  # evidence behind it. A swing count rather than a pitch count: the ramp
+  # is whiff-per-swing, and a cell can hold 40 pitches he never offered at.
+  matchup_zone_min_cell_swings: 20
+
+  # Pitches of one type to one side before it gets an arrow, and swings
+  # before it gets a whiff rate. 4,688 of the 7,453 (pitcher, side, type)
+  # combinations in 2026 clear 25, across 856 pitchers.
+  matchup_zone_min_pitch_type_pitches: 25
+
+models:
+  mlb_pipeline:
+    staging:
+      +schema: di
+      +materialized: view
+    lake:
+      +schema: lake
+      +materialized: table

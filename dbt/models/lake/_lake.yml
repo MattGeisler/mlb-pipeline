@@ -1,0 +1,854 @@
+version: 2
+
+models:
+  - name: fct_called_pitch
+    description: >
+      One row per taken pitch (ball/blocked_ball/called_strike), with the
+      geometric correctness call, the home-plate umpire, and (for non-PA-
+      ending miscalls) the win-expectancy impact of the call - see model
+      header.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: at_bat_number
+        tests:
+          - not_null
+      - name: pitch_number
+        tests:
+          - not_null
+      - name: official_date
+        tests:
+          - not_null
+      - name: location_basis
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['front_plate', 'mid_plate']
+      - name: pitch_call
+        description: Grain guard - only taken pitches belong in this fact table.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['ball', 'blocked_ball', 'called_strike']
+      - name: should_be_strike
+        tests:
+          - not_null
+      - name: was_overturned
+        description: >
+          True only when StatsAPI's reviewDetails confirms an ABS
+          challenge actually reversed the on-field call - is_abs_challenge
+          alone (from stg_pitch) just means a challenge was made, since
+          Savant's recorded pitch_call/plate_x/plate_z for a challenged
+          pitch already reflect the post-review state either way. Left
+          join onto stg_review, coalesced to false, so an unmatched
+          challenge (known ~64/193 gap, see CLAUDE.md) reads as
+          not-overturned rather than null.
+        tests:
+          - not_null
+      - name: is_correct
+        tests:
+          - not_null
+      - name: miscall_type
+        description: >
+          What literally happened, not baseball slang: ball_called_strike
+          favors the pitcher, strike_called_ball favors the batter.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['correct', 'ball_called_strike', 'strike_called_ball']
+      - name: home_plate_umpire_id
+        description: >
+          Left join onto stg_official - not_null here means the join
+          actually resolved for every pitch, not just that the column
+          exists.
+        tests:
+          - not_null
+
+      - name: is_pa_ending_miscall
+        description: >
+          True when the actual or the correct call would have been ball
+          four or strike three - out of scope for we_impact_batting (see
+          model header). Always false on a correctly-called pitch.
+        tests:
+          - not_null
+
+      - name: we_impact_batting
+        description: >
+          Actual WE minus counterfactual WE for the batting team. Null
+          when is_pa_ending_miscall, when dim_win_expectancy has no row
+          for the state (thin/unpopulated cell), or when pre_score_batting
+          itself is null (feed/live hasn't landed for this game yet).
+          Never coalesce this to 0 - null means "not computed", not "no
+          impact".
+
+  - name: dim_win_expectancy
+    description: >
+      Empirical win-probability lookup by pre-pitch game state - see
+      model header for the state definition, the score-diff/inning
+      bucketing, and the v1 raw-average limitation.
+    columns:
+      - name: half_inning
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['top', 'bottom']
+      - name: outs
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+      - name: base_state
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7]
+      - name: sample_size
+        tests:
+          - not_null
+      - name: batting_team_win_probability
+        description: Fraction of observed instances of this state where the batting team went on to win.
+        tests:
+          - not_null
+
+  - name: agg_team_correctness
+    description: One row per (game_year, location_basis, team_fielding_id).
+    columns:
+      - name: team_fielding_id
+        tests:
+          - not_null
+      - name: team_name
+        description: Left join onto stg_team - not_null means the join resolved.
+        tests:
+          - not_null
+      - name: game_year
+        tests:
+          - not_null
+      - name: location_basis
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['front_plate', 'mid_plate']
+      - name: accuracy_rate
+        tests:
+          - not_null
+      - name: we_graded_pitches
+        description: >
+          Count of this group's called_pitches where we_impact_batting was
+          actually computed (excludes PA-ending miscalls and thin
+          dim_win_expectancy cells) - always <= called_pitches, usually
+          much less.
+        tests:
+          - not_null
+      - name: we_impact_batting_total
+        description: >
+          Sum of fct_called_pitch.we_impact_batting, batting-team
+          perspective (positive = net helped the team at bat, i.e. cost
+          this fielding team win probability). Null when we_graded_pitches
+          is 0 for the group - never coalesced to 0, same rule as the
+          source column.
+
+  - name: agg_umpire_correctness
+    description: One row per (game_year, location_basis, home_plate_umpire_id).
+    columns:
+      - name: home_plate_umpire_id
+        tests:
+          - not_null
+      - name: game_year
+        tests:
+          - not_null
+      - name: location_basis
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['front_plate', 'mid_plate']
+      - name: accuracy_rate
+        tests:
+          - not_null
+      - name: we_graded_pitches
+        description: >
+          Count of this umpire's called_pitches where we_impact_batting was
+          actually computed - see agg_team_correctness.we_graded_pitches.
+        tests:
+          - not_null
+      - name: we_impact_batting_total
+        description: >
+          Sum of fct_called_pitch.we_impact_batting for this umpire,
+          batting-team perspective (positive = this umpire's misses net
+          helped the team at bat). Null when we_graded_pitches is 0.
+
+  - name: agg_umpire_game_correctness
+    description: >
+      One row per (game_pk, home_plate_umpire_id) - a single umpire's
+      ball/strike record for a single game, the grain the site's per-game
+      umpire cards read.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: home_plate_umpire_id
+        tests:
+          - not_null
+      - name: official_date
+        tests:
+          - not_null
+      - name: game_year
+        tests:
+          - not_null
+      - name: location_basis
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['front_plate', 'mid_plate']
+      - name: home_team_name
+        description: Left join onto stg_team via stg_game.home_team_id - not_null means both joins resolved.
+        tests:
+          - not_null
+      - name: away_team_name
+        description: Left join onto stg_team via stg_game.away_team_id - not_null means both joins resolved.
+        tests:
+          - not_null
+      - name: accuracy_rate
+        tests:
+          - not_null
+      - name: we_reliable_misses
+        description: >
+          Miscalled pitches in this game whose win-expectancy lookups both
+          cleared var('we_min_sample_size') - the denominator behind the
+          two impact totals, which count only these.
+      - name: we_impact_home_total
+        description: >
+          we_impact_batting_total re-signed onto the home club - positive
+          means the misses net helped the home team, negative the away
+          team, and the away figure is its negation (win expectancy is
+          zero-sum between the two). Deliberately NOT tested not_null: a
+          game whose every miscall ended a plate appearance has no graded
+          pitch to sum, and null there means "not computed", which must
+          never be coalesced to 0.
+      - name: we_graded_pitches
+        description: >
+          Count of this umpire-game's called_pitches where we_impact_batting
+          was actually computed - see agg_umpire_correctness.we_graded_pitches.
+        tests:
+          - not_null
+      - name: we_impact_batting_total
+        description: >
+          Sum of fct_called_pitch.we_impact_batting for this umpire in this
+          game, batting-team perspective. Null when we_graded_pitches is 0.
+      - name: challenged_pitches
+        description: Count of this umpire-game's pitches with is_abs_challenge - a challenge was made, regardless of outcome.
+        tests:
+          - not_null
+      - name: overturned_pitches
+        description: >
+          Count of this umpire-game's pitches where StatsAPI's reviewDetails
+          confirmed the challenge actually reversed the call - always
+          <= challenged_pitches (see the known ~64/193 unmatched-challenge
+          gap noted on fct_called_pitch.was_overturned).
+        tests:
+          - not_null
+      - name: notable_misses
+        description: >
+          One struct per miscalled pitch in this umpire's game (plate_x in
+          raw feet, plate_z normalized to this pitch's own sz_top/sz_bot as
+          norm_z - see model header for why), ordered by |we_impact_batting|
+          descending and capped at 20. Feeds the site's per-card strike-zone
+          plot; empty list (never null) when the umpire called every pitch
+          correctly in this game.
+
+  # --- Matchup scorecard (docs/matchup-scorecard.md) ---------------------
+
+  - name: fct_plate_appearance
+    description: >
+      One row per plate appearance - the PA-grain model this warehouse did
+      not previously have. CLAUDE.md fact #14: stg_pitch.events is stamped
+      on every pitch of a PA, so any PA-grain metric must take the terminal
+      pitch or it overcounts roughly fivefold. Carries the six-way outcome
+      class the matchup model projects, plus times-through-order and
+      whether the PA came against the starting pitcher.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: at_bat_number
+        tests:
+          - not_null
+      - name: official_date
+        tests:
+          - not_null
+      - name: batter
+        tests:
+          - not_null
+      - name: pitcher
+        tests:
+          - not_null
+      - name: outcome_class
+        description: >
+          K, BB, HIT, HR, GB, AIR, or OTHER. OTHER is load-bearing, not a
+          dumping ground - it carries hit-by-pitch, catcher interference,
+          and at-bats ended by a runner being retired mid-PA. Measured at
+          1.44% of 2026 regular-season plate appearances. Any consumer
+          computing outcome shares must keep it in the denominator.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['K', 'BB', 'HIT', 'HR', 'GB', 'AIR', 'OTHER']
+      - name: times_through_order
+        description: >
+          This batter's appearance number against this pitcher within this
+          game, capped at 3. Derived from the plate-appearance sequence,
+          not from Savant's unextracted pitcher_time_thru_order, so it
+          needs no new ingest. Worth 4.7pp of strikeout rate across the
+          three times through - larger than the matchup signal itself.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+      - name: is_vs_starter
+        description: >
+          True when this plate appearance was faced against the pitcher who
+          opened for that fielding team - 57% of PAs, and the only
+          population a pregame card can project at all.
+        tests:
+          - not_null
+
+  - name: dim_matchup_cell
+    description: >
+      The dense 324-row cell grid (pitch group x zone region x count x
+      times through the order) every matchup component is materialised
+      over. Exists to prevent the silent non-normalisation recorded in
+      matchup-scorecard.md section 5.6.
+    columns:
+      - name: pitch_group
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FB', 'BRK', 'OFF']
+      - name: zone_region
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['IN', 'SH', 'CH']
+      - name: times_through_order
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+
+  - name: int_matchup_pitch
+    description: >
+      Every pitch of the modelled season, classified into the matchup
+      model's cells. The single shared base for both halves of the
+      convolution, so the batter side and the pitcher side cannot disagree
+      about which cell a pitch fell in. 2026 and regular season only - see
+      the model header for why the season scope is not negotiable.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: pitch_group
+        tests:
+          - not_null
+      - name: zone_region
+        tests:
+          - not_null
+      - name: times_through_order
+        tests:
+          - not_null
+
+  - name: agg_league_pitch_rates
+    description: >
+      League prior for every cell, dense and complete. The bottom of the
+      shrinkage hierarchy and the fallback for any player without an
+      estimate of their own, so a null here propagates into a null
+      probability and breaks the sum-to-one invariant rather than merely
+      degrading an estimate - hence not_null on every rate.
+    columns:
+      - name: p_swing
+        tests:
+          - not_null
+      - name: p_called_strike_given_take
+        tests:
+          - not_null
+      - name: p_hit_by_pitch_given_take
+        tests:
+          - not_null
+      - name: p_miss_given_swing
+        tests:
+          - not_null
+      - name: p_foul_given_swing
+        tests:
+          - not_null
+      - name: p_ground_given_in_play
+        tests:
+          - not_null
+      - name: p_swing_marginal
+        description: >
+          The same rate marginalised over times-through-order. This is the
+          divisor when a player's deviation is transferred onto the
+          TTO-specific rate on the odds scale - carried here so the
+          numerator and denominator of that ratio cannot come from
+          different definitions.
+        tests:
+          - not_null
+      - name: p_miss_given_swing_zone
+        tests:
+          - not_null
+
+  - name: agg_batter_swing_profile
+    description: >
+      One row per (batter, pitch group, zone region, count) - 108 dense
+      cells per qualified batter. Whether this batter offers at this pitch
+      in this place on this count. Empirical-Bayes shrunk through
+      cell -> this batter's own pitch-type/zone behaviour -> league.
+    columns:
+      - name: batter
+        tests:
+          - not_null
+      - name: p_swing
+        tests:
+          - not_null
+      - name: evidence_weight
+        description: >
+          Share of the published estimate that is this batter's own
+          evidence rather than the prior. Carried because the site must
+          show it: a projection built on 19 pitches and one built on 710
+          should not look the same on the page.
+        tests:
+          - not_null
+
+  - name: agg_batter_contact
+    description: >
+      One row per (batter, pitch group, zone region) - what the swing
+      produces: a miss, a foul, or a batted ball of a given class. Coarser
+      than the swing profile because conditioning on a swing throws away
+      half the sample before the count is even considered; the count and
+      times-through-order dependence of whiff rate is carried by the league
+      rates and transferred on at projection time.
+    columns:
+      - name: batter
+        tests:
+          - not_null
+      - name: p_miss_given_swing
+        tests:
+          - not_null
+      - name: p_ground_given_in_play
+        tests:
+          - not_null
+
+  - name: agg_pitcher_arsenal
+    description: >
+      One row per (pitcher, batter handedness, count, times through the
+      order, pitch group, zone region). A probability distribution over
+      what this pitcher throws and where he puts it, summing to exactly 1
+      over the nine cells of each state. Times-through-order is a real
+      dimension here rather than a borrowed league effect - fastball share
+      falls 56.9% to 51.9% from the first time through to the third.
+    columns:
+      - name: pitcher
+        tests:
+          - not_null
+      - name: stand
+        description: >
+          The BATTER's handedness, not the pitcher's - this dimension is
+          the platoon split.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['L', 'R']
+      - name: p_mix
+        tests:
+          - not_null
+
+  - name: agg_batter_zone_cell
+    description: >
+      One row per (batter, zone cell) on the card's 13-cell display grid -
+      the 3x3 in-zone grid plus a four-band ring around it. Where a hitter
+      offers, where he misses, and where he does damage. FEEDS THE LIVE
+      CARD'S ZONE PICTURE ONLY and must never be joined into the
+      projection chain: it partitions space 13 ways where the projection
+      partitions it 3 ways. 2026 only, because a 6.6-inch display cell is
+      narrower than the ABS coordinate shift the coarse partition survives.
+    columns:
+      - name: batter
+        tests:
+          - not_null
+      - name: zone_cell
+        description: >
+          UP/DN/XL/XR for the ring, or 'Z<col><row>' in-zone with column 0
+          the third-base side and row 0 the bottom of the zone. Neither
+          index means "inside" or "high" on its own - inside depends on
+          who is batting, and the render translates using stand.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['UP', 'DN', 'XL', 'XR', 'Z00', 'Z01', 'Z02',
+                         'Z10', 'Z11', 'Z12', 'Z20', 'Z21', 'Z22']
+      - name: stand
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['L', 'R']
+      - name: p_miss_given_swing
+        tests:
+          - not_null
+      - name: xba_on_contact
+        tests:
+          - not_null
+      - name: has_read
+        description: >
+          Whether this cell cleared matchup_zone_min_cell_swings and may
+          be shaded at all. False cells are drawn as unknown rather than
+          coloured - shrinkage returns a number that looks like a
+          measurement however thin the evidence behind it.
+        tests:
+          - not_null
+
+  - name: agg_leverage_index
+    description: >
+      Leverage index by plate-appearance starting state (half, inning
+      bucket, outs, base state, score diff): the state's mean win-probability
+      swing over the mean of all plate appearances, shrunk toward its
+      (half, inning, score) parent. 1.0 is an average at-bat. Chooses which
+      live at-bats post to X - see the model header.
+    columns:
+      - name: half_inning
+        tests:
+          - not_null
+      - name: outs
+        tests:
+          - not_null
+      - name: base_state
+        tests:
+          - not_null
+      - name: score_diff
+        tests:
+          - not_null
+      - name: leverage_index
+        tests:
+          - not_null
+
+  - name: agg_pitcher_release
+    description: >
+      One row per (pitcher, batter handedness, pitch type): mean release
+      position (Statcast x0/z0 at y = 50 ft, feet, x in the catcher's frame
+      like plate_x). Where the card video's pitch paths start. Its own
+      model so stg_pitch takes no new JSON extracts.
+    columns:
+      - name: pitcher
+        tests:
+          - not_null
+      - name: release_x_ft
+        tests:
+          - not_null
+      - name: release_z_ft
+        tests:
+          - not_null
+
+  - name: agg_pitcher_zone_shape
+    description: >
+      One row per (pitcher, batter handedness, pitch type) clearing the
+      sample floor: usage share, mean location, break vector, velocity and
+      command spread, all in the same normalised zone coordinates
+      agg_batter_zone_cell uses. Drawn as the arrows over the zone box. Per
+      PITCH TYPE rather than per pitch group, deliberately - a sinker and a
+      cutter are one FB cell to the model and two different problems to a
+      hitter.
+    columns:
+      - name: pitcher
+        tests:
+          - not_null
+      - name: stand
+        description: The BATTER's handedness - this dimension is the platoon split.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['L', 'R']
+      - name: pitch_type
+        tests:
+          - not_null
+      - name: break_norm_x
+        description: >
+          Horizontal break in zone half-widths, SIGN-CORRECTED into the
+          catcher's frame. The source records pfx_x in the pitcher's frame
+          while plate_x is in the catcher's, so the raw column carries the
+          opposite sign for the same direction (CLAUDE.md fact #21).
+          Negative is toward the third-base side. Guarded by
+          assert_matchup_zone_break_frame, because an un-flipped card
+          breaks every pitch the wrong way and still looks plausible.
+        tests:
+          - not_null
+      - name: break_norm_z
+        tests:
+          - not_null
+      - name: centre_norm_x
+        tests:
+          - not_null
+      - name: centre_norm_z
+        tests:
+          - not_null
+      - name: share_of_pitches
+        description: >
+          Share of everything he threw to this side, including pitch types
+          that did not clear the floor - so the surviving rows sum to
+          slightly under 1 rather than being renormalised to hide the
+          omission.
+        tests:
+          - not_null
+
+  - name: fct_matchup_projection
+    description: >
+      One row per (batter, pitcher, times through the order): the plate-
+      appearance outcome distribution produced by convolving the batter's
+      swing surface against the pitcher's arsenal and walking the count
+      forward as a twelve-state DAG.
+
+      NOT YET SCORED. Phase 3 of matchup-scorecard.md - the pre-registered
+      prediction log, the proper scoring rules, and the B2 marginal-blend
+      baseline that decides whether the interaction is real at all - is not
+      built. This table records what the model believes, not that the model
+      is right, and anything published from it must say so.
+    columns:
+      - name: batter
+        tests:
+          - not_null
+      - name: pitcher
+        tests:
+          - not_null
+      - name: times_through_order
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+      - name: p_strikeout
+        tests:
+          - not_null
+      - name: p_walk
+        tests:
+          - not_null
+      - name: p_ground_out
+        tests:
+          - not_null
+      - name: p_air_out
+        tests:
+          - not_null
+      - name: p_hit
+        tests:
+          - not_null
+      - name: p_home_run
+        tests:
+          - not_null
+      - name: p_hit_by_pitch
+        tests:
+          - not_null
+      - name: batter_pitches
+        description: >
+          Total pitches behind this batter's component estimates. Below
+          var('matchup_min_batter_pitches') a batter has no row here at
+          all; near it, the projection is mostly prior, and the site gates
+          its presentation on this.
+        tests:
+          - not_null
+      - name: pitcher_pitches
+        tests:
+          - not_null
+
+  - name: agg_pitcher_contact
+    description: >
+      One row per (pitcher, pitch group, zone region) - the mirror of
+      agg_batter_contact, and the model that makes the pitcher matter.
+      Without it a pitcher influences the matchup only through WHICH cell
+      he throws to, so two pitchers with the same mix project identically
+      however different their stuff is. Measured before it existed:
+      pitcher-level projected-vs-actual strikeout correlation 0.09, spread
+      0.52pp against an actual 4.88. With it: 0.88 and 1.89pp.
+    columns:
+      - name: pitcher
+        tests:
+          - not_null
+      - name: p_swing_against
+        tests:
+          - not_null
+      - name: p_miss_given_swing
+        tests:
+          - not_null
+      - name: odds_ratio_miss
+        description: >
+          This pitcher's whiff rate as an odds ratio against the league
+          rate for the same cell. Precomputed here so the projection
+          multiplies a factor rather than re-deriving the expression; not a
+          probability, and legitimately greater than 1.
+        tests:
+          - not_null
+
+  - name: agg_matchup_baseline
+    description: >
+      One row per projected (batter, pitcher) pair, carrying the three
+      baselines from matchup-scorecard.md section 4.3 - B0 league, B1 the
+      batter's season rates with the pitcher ignored, and B2 the Log5
+      marginal blend of both players' season rates. B2 is the honest bar:
+      beating it is what would show the interaction is real.
+
+      Computing a baseline is not scoring against one. No log loss, no
+      reliability curve, no out-of-sample split, nothing pre-registered -
+      that is phase 3.
+    columns:
+      - name: batter
+        tests:
+          - not_null
+      - name: pitcher
+        tests:
+          - not_null
+      - name: b2_strikeout
+        tests:
+          - not_null
+
+  - name: agg_matchup_card
+    description: >
+      One row per (batter, pitcher) matchup involving the published club -
+      the shape the site reads, with overall probabilities weighted by how
+      starter-faced plate appearances actually distribute across the three
+      times through the order, the per-time-through detail as a list of
+      structs, the baselines alongside, and the evidence behind both
+      players.
+
+      The only model that narrows to one team, and it narrows for
+      PUBLICATION only. Validation stays league-wide - the Orioles sample
+      is 3,150 plate appearances against 96,401, and scoping evaluation to
+      it would cost a 30x reduction in statistical power.
+    columns:
+      - name: batter
+        tests:
+          - not_null
+      - name: pitcher
+        tests:
+          - not_null
+      - name: side
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['batting', 'pitching']
+      - name: head_to_head_pa
+        description: >
+          How often this pair has actually met. Shown so a reader cannot
+          mistake the projection for a head-to-head record - the median
+          across published cards is 3 plate appearances, which is the
+          finding that makes the whole component approach necessary.
+        tests:
+          - not_null
+      - name: has_sufficient_evidence
+        description: >
+          Whether both players cleared their pitch thresholds. The site
+          gates presentation on this rather than re-deriving a rule of its
+          own, so "what counts as enough evidence" is answered once.
+        tests:
+          - not_null
+      - name: p_strikeout
+        tests:
+          - not_null
+      - name: by_times_through
+        description: >
+          One struct per time through the order, ordered 1..3, each
+          carrying the full outcome distribution for that appearance.
+
+  - name: int_matchup_roster
+    description: >
+      Who has recently appeared for each club, standing in for the active
+      roster. Derived from appearances rather than StatsAPI's roster
+      endpoint, which this pipeline does not ingest - a deliberate trade of
+      a small approximation for zero new sources. Measured on a 14-day
+      window: 15.1 batters and 16.4 pitchers per club.
+    columns:
+      - name: team_id
+        tests:
+          - not_null
+      - name: player_id
+        tests:
+          - not_null
+      - name: role
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['batter', 'pitcher']
+
+  - name: fct_matchup_scheduled_pair
+    description: >
+      Every plausible matchup in every upcoming game - the cross product of
+      both clubs' recent rosters, in both directions. About 496 pairs per
+      game. Exists so a pregame card needs no posted lineup: the lineup
+      becomes a filter on work already done rather than the trigger for
+      doing it.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: batter
+        tests:
+          - not_null
+      - name: pitcher
+        tests:
+          - not_null
+      - name: official_date
+        tests:
+          - not_null
+
+  - name: agg_matchup_game_card
+    description: >
+      The pregame scorecard, one row per (game_pk, batter, pitcher),
+      precomputed for upcoming games. Probabilities weighted across
+      times-through-order by how starter-faced plate appearances actually
+      distribute.
+
+      Holds ~414 qualified rows per game rather than the 9 a posted lineup
+      would give; narrowing by pitcher, club or lineup is the consumer's
+      job. Carries both clubs in every game even though only one is
+      published today, so a league-wide view needs no rebuild.
+
+      Same caveat as every other projection here: not scored against a
+      baseline. See fct_matchup_projection.
+    columns:
+      - name: game_pk
+        tests:
+          - not_null
+      - name: batter
+        tests:
+          - not_null
+      - name: pitcher
+        tests:
+          - not_null
+      - name: official_date
+        tests:
+          - not_null
+      - name: p_strikeout
+        tests:
+          - not_null
+      - name: has_sufficient_evidence
+        tests:
+          - not_null
+      - name: head_to_head_pa
+        description: >
+          How often this pair has already met this season - usually zero.
+          Shown so a reader cannot mistake a projection for a head-to-head
+          record.
+        tests:
+          - not_null

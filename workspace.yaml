@@ -1,0 +1,4 @@
+load_from:
+  - python_module:
+      module_name: mlb_pipeline.orchestration.definitions
+      attribute: defs

@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: stg_team
+    description: Distinct (team_id, team_name) pairs derived from schedule home/away sides.
+    columns:
+      - name: team_id
+        tests:
+          - not_null
+          - unique
+      - name: team_name
+        tests:
+          - not_null

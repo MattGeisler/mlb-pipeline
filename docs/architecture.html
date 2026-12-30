@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home server to CDN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+
+<style>
+:root{
+  --ground:#F6F7F8;
+  --surface:#FFFFFF;
+  --sunken:#EFF1F3;
+  --ink:#16191D;
+  --ink-2:#3D454E;
+  --muted:#6B747E;
+  --rule:#DFE3E7;
+  --rule-strong:#C6CCD3;
+  --accent:#2C5578;
+  --accent-soft:#E9EEF3;
+  --good:#2E6B52;
+  --good-soft:#E7F0EB;
+  --warn:#8A5B12;
+  --warn-soft:#F5EFE4;
+
+  --sans:'IBM Plex Sans',system-ui,-apple-system,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#101317; --surface:#171B20; --sunken:#13161A;
+    --ink:#E6EAEE; --ink-2:#B4BCC5; --muted:#838C96;
+    --rule:#262C33; --rule-strong:#39414A;
+    --accent:#83B2D2; --accent-soft:#15212B;
+    --good:#63A588; --good-soft:#14211B;
+    --warn:#C79A4E; --warn-soft:#231C10;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#101317; --surface:#171B20; --sunken:#13161A;
+  --ink:#E6EAEE; --ink-2:#B4BCC5; --muted:#838C96;
+  --rule:#262C33; --rule-strong:#39414A;
+  --accent:#83B2D2; --accent-soft:#15212B;
+  --good:#63A588; --good-soft:#14211B;
+  --warn:#C79A4E; --warn-soft:#231C10;
+}
+
+*{box-sizing:border-box}
+body{
+  background:var(--ground); color:var(--ink);
+  font-family:var(--sans); font-size:15.5px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.wrap{max-width:1160px;margin:0 auto;padding:0 28px;display:grid;grid-template-columns:1fr;gap:0}
+@media(min-width:1060px){.wrap{grid-template-columns:206px minmax(0,1fr);gap:52px}}
+
+/* ── document header ── */
+.masthead{grid-column:1/-1;padding:52px 0 22px;border-bottom:2px solid var(--ink)}
+.kicker{
+  font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.13em;
+  text-transform:uppercase;color:var(--muted);
+}
+h1{
+  font-family:var(--sans);font-weight:600;font-size:clamp(28px,3.6vw,38px);
+  line-height:1.12;letter-spacing:-.02em;margin:10px 0 0;text-wrap:balance;
+}
+.deck{font-size:16.5px;color:var(--ink-2);max-width:64ch;margin:10px 0 0}
+.docmeta{
+  display:flex;gap:26px;flex-wrap:wrap;margin-top:20px;
+  font-family:var(--mono);font-size:11px;color:var(--muted);
+}
+.docmeta b{display:block;font-weight:500;color:var(--ink-2);font-size:12px;margin-top:2px}
+
+/* ── nav ── */
+nav{display:none}
+@media(min-width:1060px){
+  nav{display:block;grid-column:1;align-self:start;position:sticky;top:22px;padding-top:40px}
+  nav ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+  nav a{
+    display:grid;grid-template-columns:22px 1fr;gap:4px;
+    font-family:var(--mono);font-size:11.5px;color:var(--muted);text-decoration:none;
+    padding:5px 0 5px 11px;border-left:2px solid var(--rule);
+  }
+  nav a:hover{color:var(--accent);border-left-color:var(--accent)}
+  nav a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  nav .ap{margin-top:10px;border-top:1px solid var(--rule);padding-top:10px}
+}
+
+main{grid-column:1/-1;min-width:0;padding-bottom:80px}
+@media(min-width:1060px){main{grid-column:2}}
+
+section{padding-top:40px}
+h2{
+  font-family:var(--sans);font-weight:600;font-size:20px;letter-spacing:-.012em;
+  margin:0 0 4px;padding-bottom:8px;border-bottom:1px solid var(--rule-strong);
+  display:grid;grid-template-columns:30px 1fr;align-items:baseline;
+}
+h2 .n{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--accent)}
+h3{
+  font-family:var(--sans);font-weight:600;font-size:15px;margin:26px 0 4px;
+  color:var(--ink);
+}
+h3 .n{font-family:var(--mono);font-size:12px;color:var(--muted);margin-right:7px}
+p{margin:11px 0;max-width:70ch;color:var(--ink-2)}
+p.lead{color:var(--ink);font-size:16.5px}
+main a{color:var(--accent);text-underline-offset:2px}
+strong{font-weight:600;color:var(--ink)}
+code{
+  font-family:var(--mono);font-size:.86em;background:var(--sunken);
+  border:1px solid var(--rule);border-radius:2px;padding:1px 4px;
+  color:var(--ink-2);white-space:nowrap;
+}
+
+/* ── summary panel ── */
+.summary{
+  margin:22px 0 0;border:1px solid var(--rule-strong);background:var(--surface);
+}
+.summary .row{display:grid;grid-template-columns:1fr;border-bottom:1px solid var(--rule)}
+@media(min-width:660px){.summary .row{grid-template-columns:132px 1fr}}
+.summary .row:last-child{border-bottom:none}
+.summary dt{
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);padding:13px 18px 4px;
+}
+@media(min-width:660px){.summary dt{padding:13px 0 13px 18px}}
+.summary dd{margin:0;padding:0 18px 13px;color:var(--ink-2);font-size:15px}
+@media(min-width:660px){.summary dd{padding:13px 18px 13px 0}}
+.summary dd b{color:var(--ink);font-weight:600}
+
+/* ── figure ── */
+figure{margin:24px 0 0;padding:0}
+.figframe{background:var(--surface);border:1px solid var(--rule);padding:20px 16px;overflow-x:auto}
+figure svg{display:block;width:100%;min-width:660px;height:auto;color:var(--ink-2)}
+figcaption{
+  font-family:var(--mono);font-size:11px;line-height:1.6;color:var(--muted);
+  margin-top:9px;max-width:74ch;
+}
+
+/* ── tables ── */
+.tablewrap{overflow-x:auto;margin:18px 0 0;border:1px solid var(--rule);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:520px}
+th{
+  font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--muted);text-align:left;
+  padding:10px 15px;border-bottom:1px solid var(--rule-strong);white-space:nowrap;
+}
+td{padding:10px 15px;border-bottom:1px solid var(--rule);vertical-align:top;color:var(--ink-2);line-height:1.5}
+tbody tr:last-child td{border-bottom:none}
+td:first-child{color:var(--ink);font-weight:500}
+.num-col{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12.5px}
+tr.sel td{background:var(--accent-soft)}
+tr.sel td:first-child{color:var(--accent);font-weight:600}
+.tcap{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:7px}
+
+/* ── code ── */
+pre{
+  margin:14px 0 0;padding:15px 17px;background:var(--surface);border:1px solid var(--rule);
+  overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.72;
+  color:var(--ink-2);tab-size:2;
+}
+pre b{color:var(--accent);font-weight:500}
+pre i{color:var(--muted);font-style:normal}
+
+/* ── phases ── */
+.phases{list-style:none;margin:18px 0 0;padding:0;border:1px solid var(--rule);background:var(--surface)}
+.phases li{
+  display:grid;grid-template-columns:34px 1fr;gap:14px;
+  padding:13px 16px;border-bottom:1px solid var(--rule);align-items:baseline;
+}
+.phases li:last-child{border-bottom:none}
+.phases .n{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--accent)}
+.phases h4{font-family:var(--sans);font-weight:600;font-size:14.5px;margin:0 0 2px;color:var(--ink)}
+.phases p{margin:0;font-size:14px;max-width:64ch}
+
+.tag{
+  display:inline-block;font-family:var(--mono);font-size:9.5px;font-weight:500;
+  letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;
+  border:1px solid currentColor;border-radius:2px;vertical-align:2px;margin-left:7px;
+}
+.tag.ok{background:var(--good-soft);color:var(--good)}
+.tag.hold{background:var(--warn-soft);color:var(--warn)}
+
+.appendix{border-top:2px solid var(--ink);margin-top:52px;padding-top:8px}
+.appendix .kicker{margin-top:16px}
+footer{
+  grid-column:1/-1;border-top:1px solid var(--rule);padding:18px 0 52px;
+  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+}
+</style>
+<style>
+:root{color-scheme:light dark}
+html,body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="kicker">Platform architecture</div>
+    <h1>Home server to CDN</h1>
+    <p class="deck">Hosting and platform design for a pitch-level MLB data pipeline and the
+    public reporting site it feeds.</p>
+    <div class="docmeta">
+      <span>Date<b>2026-09-07</b></span>
+      <span>System<b>Orioles ball/strike pipeline</b></span>
+      <span>Host<b>Self-hosted + Cloudflare</b></span>
+      <span>Run cost<b>$0 / month</b></span>
+    </div>
+  </header>
+
+  <nav aria-label="Contents">
+    <ol>
+      <li><a href="#s1"><span>1</span>Summary</a></li>
+      <li><a href="#s2"><span>2</span>Requirements</a></li>
+      <li><a href="#s3"><span>3</span>Options considered</a></li>
+      <li><a href="#s4"><span>4</span>Architecture</a></li>
+      <li><a href="#s5"><span>5</span>Design decisions</a></li>
+      <li><a href="#s6"><span>6</span>Risks</a></li>
+      <li><a href="#s7"><span>7</span>Delivery plan</a></li>
+      <li class="ap"><a href="#a1"><span>A</span>Implementation</a></li>
+      <li><a href="#a2"><span>B</span>Open items</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <section id="s1">
+      <h2><span class="n">1</span>Summary</h2>
+      <p class="lead">Transformation runs on owned hardware; publication and serving run on a
+      CDN. The two are connected by a single outbound push, so the public site has no
+      dependency on the home network's availability and the home network exposes no
+      inbound surface.</p>
+
+      <dl class="summary">
+        <div class="row"><dt>Decision</dt><dd>A self-hosted Linux server runs ingestion,
+          transformation and orchestration. Published artifacts are pushed to Cloudflare R2 and
+          served by Cloudflare Pages as a static site.</dd></div>
+        <div class="row"><dt>Rationale</dt><dd>The full dataset is <b>under 1&nbsp;GB</b>. At that
+          scale a managed warehouse adds cost and operational surface without adding capability,
+          while a static front end removes the need for a query backend entirely.</dd></div>
+        <div class="row"><dt>Key property</dt><dd>No inbound connection to the residential
+          network. Availability of the public site is <b>decoupled</b> from availability of the
+          server.</dd></div>
+        <div class="row"><dt>Cost</dt><dd>$0/month within Cloudflare free-tier limits;
+          compute is existing owned hardware.</dd></div>
+        <div class="row"><dt>Principal risk</dt><dd>The server is a single point of failure for
+          data <b>freshness</b> only, not for availability or durability.</dd></div>
+      </dl>
+    </section>
+
+    <section id="s2">
+      <h2><span class="n">2</span>Requirements and constraints</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>#</th><th>Requirement</th><th>Origin</th></tr></thead>
+          <tbody>
+            <tr><td>R1</td><td>The reporting site must be publicly reachable and remain available independently of the home network</td><td>Product</td></tr>
+            <tr><td>R2</td><td>Transformation must be deterministic and independently verifiable</td><td>Product</td></tr>
+            <tr><td>R3</td><td>No inbound network exposure of the residential connection</td><td>Security</td></tr>
+            <tr><td>R4</td><td>Must not degrade the other services sharing the host</td><td>Operational</td></tr>
+            <tr><td>R5</td><td>Recurring cost at or near zero</td><td>Budget</td></tr>
+            <tr><td>R6</td><td>Ingestion must tolerate retroactive upstream revision of source data</td><td>Data</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>R6 is a property of the source rather than a preference. Statcast reprocesses pitch
+      classification, exit velocity and expected-outcome fields for several days after a game,
+      so records regarded as final on ingest are subject to change.</p>
+    </section>
+
+    <section id="s3">
+      <h2><span class="n">3</span>Options considered</h2>
+      <p>Six configurations were evaluated. The selected option is marked.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Option</th><th>Assessment</th></tr></thead>
+          <tbody>
+            <tr class="sel"><td>Self-host compute, CDN serving <em>(selected)</em></td>
+              <td>Satisfies all six requirements. Costs nothing beyond existing hardware and separates the failure domains of processing and serving.</td></tr>
+            <tr><td>Managed warehouse — Snowflake or BigQuery</td>
+              <td>Rejected on scale. At under 1&nbsp;GB the warehouse contributes no capability the local engine lacks. BigQuery's free tier would be financially viable but introduces a cloud dependency for no functional gain.</td></tr>
+            <tr><td>Self-host the site behind a tunnel</td>
+              <td>Rejected on R1. Couples public availability to a residential connection; reboots, power events and ISP interruptions take the site offline.</td></tr>
+            <tr><td>Rented VPS for the full stack</td>
+              <td>Rejected on R5. Recurring cost for capacity already owned, and it discards the existing host.</td></tr>
+            <tr><td>PostgreSQL as the warehouse engine</td>
+              <td>Rejected on fit. The workload is single-writer and analytical; a columnar engine is materially faster for it and requires no server process.</td></tr>
+            <tr><td>S3 with CloudFront</td>
+              <td>Rejected on cost model. Public Parquet served by range request produces high request volume and metered egress. R2 charges no egress.</td></tr>
+            <tr><td>Agent-orchestrated pipeline</td>
+              <td>Rejected on R2. Introduces nondeterminism into the component whose entire value is verifiability.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="s4">
+      <h2><span class="n">4</span>Architecture</h2>
+
+      <figure>
+        <div class="figframe">
+          <svg viewBox="0 0 980 462" role="img" aria-label="Data flows in one direction: MLB sources into the self-hosted server, which pushes published artifacts outward to Cloudflare R2 and Pages, which the viewer's browser fetches. No connection travels back into the home network.">
+            <defs>
+              <marker id="ar" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+                <polygon points="0,0 10,4 0,8" fill="currentColor"/>
+              </marker>
+              <marker id="ar-a" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+                <polygon points="0,0 10,4 0,8" fill="#2C5578"/>
+              </marker>
+            </defs>
+
+            <rect x="16" y="14" width="240" height="38" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>
+            <text x="136" y="38" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">Savant /gf · MLB StatsAPI</text>
+            <line x1="136" y1="52" x2="136" y2="72" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)"/>
+
+            <rect x="16" y="74" width="240" height="330" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="30" y="97" font-family="IBM Plex Mono, monospace" font-size="10" letter-spacing="1.3" fill="currentColor" opacity=".65">SELF-HOSTED SERVER</text>
+
+            <rect x="30" y="108" width="212" height="44" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="42" y="127" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">Dagster</text>
+            <text x="42" y="143" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">orchestration</text>
+
+            <rect x="30" y="164" width="212" height="44" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="42" y="180" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">warehouse.duckdb</text>
+            <text x="42" y="196" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="currentColor" opacity=".62">ods (live) → di → lake (dbt)</text>
+
+            <rect x="30" y="220" width="212" height="64" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="42" y="239" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">Object store</text>
+            <text x="42" y="256" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">bronze — by game_pk</text>
+            <text x="42" y="272" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">gold — published</text>
+
+            <rect x="30" y="296" width="212" height="48" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="42" y="315" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">Resource caps</text>
+            <text x="42" y="331" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">4 GB · 2 threads</text>
+
+            <text x="30" y="378" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".55">co-resident with other services</text>
+
+            <line x1="256" y1="180" x2="362" y2="180" stroke="#2C5578" stroke-width="1.8" marker-end="url(#ar-a)"/>
+            <text x="309" y="168" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="500" fill="#2C5578">publish</text>
+            <text x="309" y="200" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#2C5578" opacity=".85">on tests pass</text>
+
+            <line x1="366" y1="300" x2="326" y2="300" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 4" opacity=".35"/>
+            <line x1="296" y1="300" x2="256" y2="300" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 4" opacity=".35"/>
+            <line x1="304" y1="293" x2="318" y2="307" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
+            <line x1="318" y1="293" x2="304" y2="307" stroke="currentColor" stroke-width="1.5" opacity=".5"/>
+            <text x="311" y="326" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".55">no inbound path</text>
+
+            <rect x="366" y="74" width="240" height="330" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="380" y="97" font-family="IBM Plex Mono, monospace" font-size="10" letter-spacing="1.3" fill="currentColor" opacity=".65">CLOUDFLARE</text>
+
+            <rect x="380" y="108" width="212" height="64" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="392" y="127" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">R2 bucket</text>
+            <text x="392" y="144" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">gold/*.parquet</text>
+            <text x="392" y="160" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">api/*.json</text>
+
+            <rect x="380" y="184" width="212" height="48" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="392" y="203" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">Pages</text>
+            <text x="392" y="219" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">static site</text>
+
+            <rect x="380" y="244" width="212" height="48" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="392" y="263" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">10 GB · $0 egress</text>
+            <text x="392" y="279" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">1M + 10M ops/mo</text>
+
+            <text x="380" y="378" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".55">independent of server uptime</text>
+
+            <line x1="606" y1="180" x2="712" y2="180" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/>
+            <text x="659" y="168" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor">fetch</text>
+            <text x="659" y="200" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".7">at runtime</text>
+
+            <rect x="716" y="74" width="240" height="330" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <text x="730" y="97" font-family="IBM Plex Mono, monospace" font-size="10" letter-spacing="1.3" fill="currentColor" opacity=".65">CLIENT</text>
+
+            <rect x="730" y="108" width="212" height="64" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="742" y="127" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">Static JSON</text>
+            <text x="742" y="144" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">aggregate views</text>
+            <text x="742" y="160" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">phase A</text>
+
+            <rect x="730" y="184" width="212" height="64" fill="none" stroke="currentColor" stroke-width="1" opacity=".7"/>
+            <text x="742" y="203" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="currentColor">DuckDB-WASM</text>
+            <text x="742" y="220" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">range requests</text>
+            <text x="742" y="236" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">phase B</text>
+
+            <text x="730" y="378" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".55">no server-side query tier</text>
+
+            <text x="16" y="440" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".5">Every connection originates inside the network it leaves.</text>
+          </svg>
+        </div>
+        <figcaption>Figure 1 — Data flow and trust boundary. The only path crossing out of the
+        home network originates inside it. If that path is interrupted, the site continues to
+        serve the last published version.</figcaption>
+      </figure>
+      <p><code>ods</code> / <code>di</code> / <code>lake</code> are DuckDB schemas inside the
+      one <code>warehouse.duckdb</code> file — the project's naming for what this doc otherwise calls
+      bronze/silver/gold. <code>ods</code> is live as of 2026-09-07: bronze JSON migrated into
+      queryable tables with no transformation (<code>mlb-ingest build-ods</code>).
+      <code>di</code> (dbt staging) and <code>lake</code> (gold marts) are phase 03, not yet
+      built.</p>
+    </section>
+
+    <section id="s5">
+      <h2><span class="n">5</span>Design decisions</h2>
+
+      <h3><span class="n">5.1</span>Local engine over managed warehouse</h3>
+      <p>Dataset size was measured rather than estimated: 682 bytes per row across 119 columns,
+      approximately 730,000 pitches per season league-wide.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Scope</th><th>Rows</th><th>Parquet</th></tr></thead>
+          <tbody>
+            <tr><td>2026 season</td><td class="num-col">730,000</td><td class="num-col">~60 MB</td></tr>
+            <tr><td>2023–2026</td><td class="num-col">2,920,000</td><td class="num-col">~240 MB</td></tr>
+            <tr><td>2015–2026 (full Statcast era)</td><td class="num-col">8,760,000</td><td class="num-col">~720 MB</td></tr>
+            <tr class="sel"><td>Serving payload — called pitches, 15 columns</td><td class="num-col">380,000 / season</td><td class="num-col">~8 MB / season</td></tr>
+          </tbody>
+        </table>
+        <div class="tcap">Table 2 — Measured volume by scope.</div>
+      </div>
+      <p>Twelve seasons fit within a gigabyte and comfortably within memory. Distributed
+      infrastructure would add operational surface without addressing any constraint in
+      section&nbsp;2.</p>
+
+      <h3><span class="n">5.2</span>Static serving over a query tier</h3>
+      <p>The serving payload is roughly 8&nbsp;MB per season. A client can retrieve the Parquet
+      directly and evaluate queries locally, which removes the API tier, the database exposure
+      and the associated maintenance from the design. Aggregate views ship as pre-computed JSON;
+      record-level exploration is deferred to a second phase.</p>
+
+      <h3><span class="n">5.3</span>Deterministic transformation boundary</h3>
+      <p>The transformation path contains no nondeterministic component. The co-resident agent
+      operates on run metadata only and holds no path to the data.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Surface</th><th>Agent access</th></tr></thead>
+          <tbody>
+            <tr><td>dbt run artifacts, orchestrator logs</td><td>Read-only</td></tr>
+            <tr><td>Notification targets</td><td>Write</td></tr>
+            <tr><td>Lake, warehouse, object store, site</td><td>None</td></tr>
+            <tr class="sel"><td>Authority to gate a publish</td><td>None — the gate is the test suite</td></tr>
+          </tbody>
+        </table>
+        <div class="tcap">Table 3 — Agent access boundary, enforced by mount scope rather than configuration.</div>
+      </div>
+      <p>The boundary is enforced structurally: the agent's container receives a read-only mount
+      of the run-artifact directory and no mount of the data directory. An agent restricted to
+      run metadata cannot alter a dataset under any failure mode, so the correctness argument
+      for the published figures is unaffected by its presence. Its output is advisory and
+      requires human review; nothing downstream consumes it automatically.</p>
+
+      <h3><span class="n">5.4</span>Fail-closed publication</h3>
+      <p>Publication is conditional on the test suite passing. On failure, no artifact is
+      transferred and the site continues to serve the last version that satisfied its tests.
+      Stale-but-correct is treated as strictly preferable to current-but-unverified.</p>
+
+      <h3><span class="n">5.5</span>Revision-tolerant ingestion</h3>
+      <p>Because upstream data is revised after publication (R6), incremental models use a merge
+      strategy keyed on pitch identity with a rolling seven-day re-evaluation window rather than
+      append-only insertion. Raw payloads are retained per game, which makes re-acquisition of a
+      single game inexpensive and permits measurement of how much upstream data changes after
+      the fact.</p>
+
+      <h3><span class="n">5.6</span>Workload isolation</h3>
+      <p>The host is shared with other services (R4). Isolation is
+      applied at two levels: a container resource limit, and an engine-level memory ceiling set
+      beneath it. The second is required because a container limit alone causes termination
+      under memory pressure rather than controlled spilling to disk.</p>
+      <p>Measured host capacity: 15&nbsp;GB memory (~14&nbsp;GB available), 98&nbsp;GB disk
+      (~81&nbsp;GB free), Ubuntu 24.04.4 LTS, <b>8 cores</b>. Co-resident containers consume
+      approximately 620&nbsp;MB. The allocation leaves roughly 9&nbsp;GB and the majority of CPU
+      to those services during a backfill.</p>
+    </section>
+
+    <section id="s6">
+      <h2><span class="n">6</span>Risks and mitigations</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Risk</th><th>Effect</th><th>Mitigation</th></tr></thead>
+          <tbody>
+            <tr><td>Server unavailable</td><td>Site available, data stale</td><td>Failure domains separated by design</td></tr>
+            <tr><td>Residential ISP interruption or address change</td><td>None — egress only</td><td>No inbound dependency</td></tr>
+            <tr><td>Storage loss on host</td><td>Reprocessing required</td><td>Raw layer mirrored to object storage; all data re-derivable from public sources</td></tr>
+            <tr><td>Test failure</td><td>Publication halted</td><td>Last verified version remains live</td></tr>
+            <tr><td>Upstream schema change</td><td>Ingestion unaffected</td><td>Raw payload retained; parsing isolated to the staging layer</td></tr>
+            <tr><td>Resource contention with co-resident services</td><td>Bounded</td><td>Container limit plus engine memory ceiling</td></tr>
+            <tr><td>Silent truncation of source query</td><td>Incomplete data, no error raised</td><td>Per-game completeness assertion against an independent record count</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Freshness is the only property dependent on a single host. If that dependency becomes
+      material, the same containers can be executed on a scheduled hosted runner; the pipeline
+      holds no state outside the raw layer, which is already replicated.</p>
+    </section>
+
+    <section id="s7">
+      <h2><span class="n">7</span>Delivery plan</h2>
+      <p>Sequenced by dependency. Each phase is independently demonstrable.</p>
+      <ol class="phases">
+        <li><span class="n">01</span><div><h4>Ingestion <span class="tag ok">done</span></h4>
+          <p>Per-game retrieval, schedule endpoint as the control table, raw payloads landed unmodified. Includes the truncation guard and a completeness cross-check against StatsAPI. Also includes <code>ods</code> — bronze JSON migrated into DuckDB tables, no transformation.</p></div></li>
+        <li><span class="n">02</span><div><h4>Validation layer <span class="tag ok">partial</span></h4>
+          <p>Completeness assertions done as part of ingestion. Remaining: conditional null tests, coordinate-basis guards, revision-drift measurement.</p></div></li>
+        <li><span class="n">03</span><div><h4>Modelled layers — Data Integration → Data Lake <span class="tag ok">partial</span></h4>
+          <p>Done: <code>stg_pitch</code>, <code>stg_official</code> (<code>di</code>); <code>fct_called_pitch</code>, <code>agg_team_correctness</code> (<code>lake</code>) — correctness only, win-expectancy attribution deferred pending a WE source. Remaining: SCD-2 player/roster dims (needs StatsAPI <code>/transactions</code>, not yet ingested).</p></div></li>
+        <li><span class="n">04</span><div><h4>Publication and site — phase A <span class="tag ok">partial</span></h4>
+          <p>Done: static Astro site (<code>site/</code>) — league-wide team/umpire accuracy leaderboards, <code>mlb-ingest export-api</code> exports the gold aggregates to JSON. Not yet deployed: transfer to R2 and Cloudflare Pages, still blocked on Cloudflare credentials (Appendix B). Locally buildable/previewable today.</p></div></li>
+        <li><span class="n">05</span><div><h4>Scheduling <span class="tag ok">done</span></h4>
+          <p>Dagster in Docker (Appendix A.1). <code>in_window_job</code> every 15 min (lookback 1 day, no completeness assertion — a Live game's count is naturally partial); <code>reconciliation_job</code> nightly at 09:00 UTC (lookback 7 days, strict completeness). Both skip the ODS/dbt rebuild entirely when sync lands nothing new.</p></div></li>
+        <li><span class="n">06</span><div><h4>Failure triage <span class="tag ok">advisory</span></h4>
+          <p>Read-only agent access to run artifacts, producing plain-language failure summaries. Requires a scheduled history to be useful.</p></div></li>
+        <li><span class="n">07</span><div><h4>Record-level exploration — phase B <span class="tag hold">deferred</span></h4>
+          <p>In-browser query engine over the published Parquet.</p></div></li>
+      </ol>
+    </section>
+
+    <div class="appendix">
+      <div class="kicker">Appendices</div>
+    </div>
+
+    <section id="a1">
+      <h2><span class="n">A</span>Implementation reference</h2>
+
+      <h3><span class="n">A.1</span>Resource limits</h3>
+<pre><i># docker-compose.yml — project: mlb (separate from the co-resident workload)</i>
+x-limits: &amp;limits
+  deploy:
+    resources:
+      limits:       {cpus: '2.0', memory: <b>6G</b>}
+      reservations: {memory: 512M}
+
+services:
+  dagster-daemon:
+    &lt;&lt;: *limits
+    volumes: ["/srv/mlb:/srv/mlb"]
+  dagster-web:
+    &lt;&lt;: *limits
+    ports: ["<b>127.0.0.1</b>:3000:3000"]   <i># loopback only</i></pre>
+
+<pre>SET memory_limit   = '<b>4GB</b>';           <i>-- beneath the container cap → spills rather than terminates</i>
+SET threads        = <b>2</b>;
+SET temp_directory = '/srv/mlb/tmp';</pre>
+
+      <h3><span class="n">A.2</span>Agent mount scope</h3>
+<pre>volumes:
+  - /srv/mlb/dbt/target:/mnt/mlb-runs:<b>ro</b>      <i># run metadata only</i>
+  <i># the data directory is deliberately not mounted</i></pre>
+
+      <h3><span class="n">A.3</span>Storage layout</h3>
+<pre>/srv/mlb/
+  lake/
+    bronze/
+      savant_gf/<b>game_pk=</b>824807/data.json        <i>raw, immutable</i>
+      statsapi_feed/<b>game_pk=</b>824807/data.json
+      statsapi_schedule/date=2026-08-01/data.json
+      statsapi_transactions/date=2026-08-01/data.json
+      leaderboards/<b>as_of=</b>2026-08-01/*.parquet
+      retrosheet/<b>as_of=</b>2025-11-27/*.parquet       <i>annual snapshot, versioned</i>
+      chadwick/<b>sha=</b>&lt;pinned&gt;/people.parquet
+    gold/
+      fct_called_pitch/season=2026/part.parquet     <i>published</i>
+      agg_team_correctness/season=2026/part.parquet
+  warehouse.duckdb           <i>schemas: ods (live) · di (planned) · lake (planned)</i>
+  tmp/</pre>
+      <p>Partitioning the raw layer by game identifier makes single-game re-acquisition
+      inexpensive and avoids the row cap on the upstream bulk export endpoint. The raw layer is
+      the only component not re-derivable at low cost, and therefore the only one requiring
+      replication.</p>
+      <p><code>warehouse.duckdb</code> holds three schemas, one per layer: <code>ods</code>
+      (bronze JSON read directly with <code>read_json_auto</code> and materialized as tables —
+      live), <code>di</code> (dbt staging models — planned, phase 03), <code>lake</code> (dbt
+      marts, the tables actually published — planned, phase 03). Nested JSON structs from
+      StatsAPI (<code>status</code>, <code>teams</code>, <code>venue</code>) are kept as structs
+      in <code>ods</code> rather than recursively flattened, since flattening
+      <code>teams.home</code> and <code>teams.away</code> together collides fields like
+      <code>wins</code>/<code>losses</code> with no way to tell which side they came from —
+      query with dot notation instead (<code>teams.home.team.id</code>).</p>
+
+      <h3><span class="n">A.4</span>Publication</h3>
+<pre>rclone sync /srv/mlb/lake/gold  r2:mlb-gold/gold  --transfers 4 <b>--checksum</b>
+rclone sync /srv/mlb/api        r2:mlb-gold/api                 <b>--checksum</b></pre>
+      <p>Checksum comparison limits transfer to changed partitions. The site retrieves published
+      artifacts at runtime, so data refresh and site deployment are independent release cycles.</p>
+
+      <h3><span class="n">A.5</span>Host verification</h3>
+<pre>nproc &amp;&amp; free -g &amp;&amp; df -h /srv &amp;&amp; docker stats --no-stream</pre>
+      <p>Measured 2026-09-07: <b>8 cores</b>, 15&nbsp;GB memory (~14&nbsp;GB available),
+      98&nbsp;GB disk (~76&nbsp;GB free after <code>/srv/mlb</code> was created). Comfortably
+      above the design targets; the DuckDB thread cap stays at 2 on purpose, for
+      headroom during a backfill, not because the core count is unknown.</p>
+    </section>
+
+    <section id="a2">
+      <h2><span class="n">B</span>Open items</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Item</th><th>Blocks</th></tr></thead>
+          <tbody>
+            <tr><td>Cloudflare account, bucket and API credential</td><td>Publication (phase 04)</td></tr>
+            <tr><td>Custom domain</td><td>Optional; nothing</td></tr>
+            <tr><td>Backfill depth</td><td>Gold-layer design. The 2026 season alone is internally consistent; earlier seasons require the coordinate-basis change to be represented throughout</td></tr>
+          </tbody>
+        </table>
+        <div class="tcap">Host capacity measurement <span class="tag ok">resolved</span> 2026-09-07 — see A.5.</div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>Orioles ball/strike pipeline · platform architecture · 2026-09-07</footer>
+</div>
+
+</body>
+</html>

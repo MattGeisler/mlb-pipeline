@@ -1,0 +1,62 @@
+version: 2
+
+sources:
+  - name: ods
+    schema: ods
+    description: >
+      Bronze JSON migrated into DuckDB tables with no transformation
+      (mlb_pipeline.ods / `mlb-ingest build-ods`). Not dbt-managed — refresh
+      by re-running the ingestion CLI.
+    tables:
+      - name: savant_gf_pitch
+        description: One row per pitch from Savant /gf, team_home + team_away combined.
+        columns:
+          - name: game_pk
+            tests:
+              - not_null
+      - name: statsapi_schedule_game
+        description: One row per scheduled game from StatsAPI /schedule.
+        columns:
+          - name: gamePk
+            description: >
+              Native StatsAPI camelCase - this table keeps raw field names
+              (SELECT g.* in ods.py), unlike the other four ODS tables
+              which explicitly alias to snake_case game_pk. stg_game.sql
+              is what renames it.
+            tests:
+              - not_null
+              # Not `unique` here - a same-day postponement-then-completion
+              # can legitimately produce two rows for one gamePk (CLAUDE.md);
+              # stg_game is what dedupes, preferring Final. Enforcing
+              # uniqueness this early would fail on real, expected data.
+      - name: statsapi_feed_pitch
+        description: One row per playEvent flagged isPitch from StatsAPI /feed/live.
+        columns:
+          - name: game_pk
+            tests:
+              - not_null
+      - name: statsapi_feed_official
+        description: One row per umpire assignment (4/game) from StatsAPI /feed/live boxscore.officials.
+        columns:
+          - name: game_pk
+            tests:
+              - not_null
+      - name: statsapi_feed_play_result
+        description: >
+          One row per plate appearance from StatsAPI /feed/live
+          liveData.plays.allPlays - post-play score and outcome, keyed by
+          about.atBatIndex + 1 (verified equal to Savant's ab_number).
+        columns:
+          - name: game_pk
+            tests:
+              - not_null
+      - name: savant_bat_pitch
+        description: >
+          One row per pitch from Savant's statcast_search CSV, fetched one
+          game_pk at a time (never a date range - fact #1's 25k truncation).
+          Every column VARCHAR; the bat-tracking source. Full rebuild only,
+          created empty on a fresh warehouse so this source always exists.
+        columns:
+          - name: game_pk
+            tests:
+              - not_null

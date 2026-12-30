@@ -1,0 +1,46 @@
+# data — never commit the lake (anchored to repo root: dbt/models/lake/ is source, not data)
+/lake/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.json.gz
+
+# dbt
+target/
+dbt_packages/
+logs/
+dbt/.user.yml
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# secrets - the real ones live in ~/.config/matchupcard on burrow, never here
+.env
+.env.*
+*.credentials
+rclone.conf
+*.pem
+*.key
+id_rsa*
+x_oauth.json
+anthropic_key
+ntfy_topic
+
+# local-only context
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+
+# site (generated - anchored to repo root, learned the hard way with /lake/ above)
+/site/node_modules/
+/site/dist/
+/site/.astro/
+/site/public/data/*.json
+
+# os
+.DS_Store
+Thumbs.db
